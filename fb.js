@@ -12,7 +12,7 @@
   /* مدراء النظام (المالكون) — يجب أن تطابق القائمة نفسها في firestore.rules */
   var OWNERS = ['adartalwqaf@gmail.com'];
   /* خدمة Google Drive الخاصة بالجمعية (السندات والمرفقات) — رابط تطبيق Google Apps Script بعد نشره */
-  var DRIVE_URL = '';
+  var DRIVE_URL = 'https://script.google.com/macros/s/AKfycbynxH5v8LM7RfRSNjmjJxEG6KxiZjZyQ1ePY6dfU6J25zrH6oNnwO-46EC6HP2Pg6xRzA/exec';
 
   if (!window.firebase) { document.write('<p style="font:16px sans-serif;padding:24px;direction:rtl">تعذر تحميل خدمات المنصة — تحقق من الاتصال ثم أعد تحميل الصفحة.</p>'); return; }
   firebase.initializeApp(CONF);
