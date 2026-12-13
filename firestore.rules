@@ -1,0 +1,50 @@
+rules_version = '2';
+// قواعد حماية بيانات منصة إدارة الأوقاف
+// لا يقرأ البيانات ولا يعدّلها إلا مدير النظام أو موظف أضافه مدير النظام ولم يُوقَف
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null && request.auth.token.email_verified == true; }
+    function em() { return request.auth.token.email.lower(); }
+    function owner() { return signed() && em() in ['adartalwqaf@gmail.com']; }
+    function invPath() { return /databases/$(database)/documents/invites/$(em()); }
+    function rolPath() { return /databases/$(database)/documents/roles/$(request.auth.uid); }
+    function member() {
+      return signed() && (
+        (exists(invPath()) && get(invPath()).data.get('off', false) != true) ||
+        (exists(rolPath()) && get(rolPath()).data.get('off', false) != true)
+      );
+    }
+    function staff() { return owner() || member(); }
+    function locked(c) { return c in ['invites', 'roles', 'access', 'members', 'profiles', 'backups', 'bkparts']; }
+
+    match /{col}/{id} {
+      allow read, write: if staff() && !locked(col);
+    }
+    match /invites/{id} {
+      allow read: if staff() || (signed() && id == em());
+      allow write: if owner();
+    }
+    match /roles/{id} {
+      allow read: if staff() || (signed() && id == request.auth.uid);
+      allow write: if owner();
+    }
+    match /access/{id} {
+      allow read: if staff();
+      allow write: if owner();
+    }
+    match /members/{id} {
+      allow read: if staff() || (signed() && id == request.auth.uid);
+      allow write: if owner() || (signed() && id == request.auth.uid);
+    }
+    match /profiles/{id} {
+      allow read: if staff() || (signed() && id == request.auth.uid);
+      allow write: if signed() && id == request.auth.uid;
+    }
+    match /backups/{id} {
+      allow read, write: if owner();
+    }
+    match /bkparts/{id} {
+      allow read, write: if owner();
+    }
+  }
+}

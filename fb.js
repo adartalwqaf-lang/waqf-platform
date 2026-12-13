@@ -1,0 +1,213 @@
+/* منصة إدارة الأوقاف — ربط المنصة بـ Firebase (تسجيل الدخول، قاعدة البيانات، الملفات، التنزيل) */
+(function () {
+  'use strict';
+  var CONF = {
+    apiKey: 'AIzaSyAic1Fp1TTVlvU5rrbaocx_yKcjzpzAhgU',
+    authDomain: 'waqf-laith.firebaseapp.com',
+    projectId: 'waqf-laith',
+    storageBucket: 'waqf-laith.firebasestorage.app',
+    messagingSenderId: '197387676988',
+    appId: '1:197387676988:web:3c69906f9ff8dd12f68239'
+  };
+  /* مدراء النظام (المالكون) — يجب أن تطابق القائمة نفسها في firestore.rules */
+  var OWNERS = ['adartalwqaf@gmail.com'];
+  /* تخزين الملفات (المرفقات وروابط السندات) — يُفعَّل بعد ترقية المشروع إلى خطة Blaze وتفعيل Storage */
+  var STORAGE = false;
+
+  if (!window.firebase) { document.write('<p style="font:16px sans-serif;padding:24px;direction:rtl">تعذر تحميل خدمات المنصة — تحقق من الاتصال ثم أعد تحميل الصفحة.</p>'); return; }
+  firebase.initializeApp(CONF);
+  var auth = firebase.auth(), fs = firebase.firestore();
+  try { fs.settings({ ignoreUndefinedProperties: true }); } catch (e) {}
+  try { auth.languageCode = 'ar'; } catch (e) {}
+
+  /* ---------- Firestore لا يقبل مصفوفة داخل مصفوفة: نغلّفها عند الحفظ ونفكّها عند القراءة ---------- */
+  function enc(v) {
+    if (Array.isArray(v)) return v.map(function (x) { return Array.isArray(x) ? { __na: enc(x) } : enc(x); });
+    if (v && typeof v === 'object') { var o = {}; for (var k in v) if (Object.prototype.hasOwnProperty.call(v, k) && v[k] !== undefined) o[k] = enc(v[k]); return o; }
+    return v;
+  }
+  function dec(v) {
+    if (Array.isArray(v)) return v.map(dec);
+    if (v && typeof v === 'object') {
+      var ks = Object.keys(v);
+      if (ks.length === 1 && ks[0] === '__na') return dec(v.__na);
+      var o = {}; for (var i = 0; i < ks.length; i++) o[ks[i]] = dec(v[ks[i]]); return o;
+    }
+    return v;
+  }
+  function plain(d) { return enc(JSON.parse(JSON.stringify(d === undefined ? null : d))); }
+  function wrapDoc(s) { return { id: s.id, exists: s.exists, data: function () { var d = s.data(); return d ? dec(d) : undefined; }, metadata: s.metadata }; }
+  function wrapRef(ref) {
+    return {
+      id: ref.id,
+      set: function (d, o) { return o ? ref.set(plain(d), o) : ref.set(plain(d)); },
+      update: function (d) { return ref.update(plain(d)); },
+      delete: function () { return ref.delete(); },
+      get: function () { return ref.get().then(wrapDoc); },
+      onSnapshot: function (cb, err) { return ref.onSnapshot(function (s) { cb(wrapDoc(s)); }, err); }
+    };
+  }
+  function wrapCol(col) {
+    return {
+      doc: function (id) { return wrapRef(id ? col.doc(id) : col.doc()); },
+      onSnapshot: function (cb, err) { return col.onSnapshot(function (s) { cb({ docs: s.docs.map(wrapDoc), size: s.size, empty: s.empty, metadata: s.metadata }); }, err); },
+      get: function () { return col.get().then(function (s) { return { docs: s.docs.map(wrapDoc), size: s.size, empty: s.empty }; }); }
+    };
+  }
+  var DB = { collection: function (c) { return wrapCol(fs.collection(c)); }, doc: function (p) { return wrapRef(fs.doc(p)); } };
+
+  var cur = null;
+  function em() { return String((cur && cur.email) || '').trim().toLowerCase(); }
+  function isOwner() { return !!cur && cur.emailVerified && OWNERS.indexOf(em()) >= 0; }
+  var USER = {
+    id: function () { return Promise.resolve(cur ? cur.uid : null); },
+    can: function () { return Promise.resolve(!!cur); },
+    isOwner: function () { return Promise.resolve(isOwner()); },
+    canEdit: function () { return Promise.resolve(isOwner()); },
+    me: function () { return Promise.resolve(cur ? { id: cur.uid, name: cur.displayName || em().split('@')[0], email: em() } : null); },
+    profiles: function (ids) {
+      var out = {};
+      return Promise.all((ids || []).map(function (id) {
+        return fs.collection('profiles').doc(id).get().then(function (s) { var d = s.exists ? s.data() : null; out[id] = { name: (d && d.name) || '', email: (d && d.email) || '' }; }).catch(function () { out[id] = { name: '', email: '' }; });
+      })).then(function () { return out; });
+    }
+  };
+  var MIME = { csv: 'text/csv;charset=utf-8', pdf: 'application/pdf', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', json: 'application/json', png: 'image/png', jpg: 'image/jpeg', txt: 'text/plain;charset=utf-8' };
+  var DL = {
+    save: function (o) {
+      return new Promise(function (ok, no) {
+        try {
+          var name = String(o.filename || 'file'), ext = (name.split('.').pop() || '').toLowerCase();
+          var blob = o.data instanceof Blob ? o.data : new Blob([o.data], { type: o.type || MIME[ext] || 'application/octet-stream' });
+          var u = URL.createObjectURL(blob), a = document.createElement('a');
+          a.href = u; a.download = name; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(function () { URL.revokeObjectURL(u); }, 60000); ok({ saved: true });
+        } catch (e) { no(e); }
+      });
+    }
+  };
+  var ASSETS = null;
+  if (STORAGE && firebase.storage) {
+    var st = firebase.storage();
+    ASSETS = {
+      upload: function (blob) {
+        var type = blob.type || 'application/octet-stream', ext = (String(blob.name || '').split('.').pop() || type.split('/').pop() || 'bin').replace(/[^\w]/g, '').slice(0, 8);
+        var path = 'files/' + Date.now() + '_' + Math.random().toString(36).slice(2, 10) + '.' + ext, ref = st.ref(path);
+        return ref.put(blob, { contentType: type }).then(function () { return ref.getDownloadURL(); }).then(function (url) { return { id: path, url: url, sizeBytes: blob.size, contentType: type }; });
+      },
+      delete: function (id) { return st.ref(id).delete(); },
+      list: function () { return Promise.resolve({ assets: [], usage: {} }); }
+    };
+  }
+
+  /* ---------- شاشة الدخول ---------- */
+  var css = '#fbl{position:fixed;inset:0;z-index:9999;background:#eef5f4;display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto;font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif;direction:rtl;color:#1d2b2a}' +
+    '#fbl[hidden]{display:none}#fbl .c{background:#fff;border:1px solid #d6e3e1;border-radius:16px;box-shadow:0 8px 30px rgba(15,94,89,.08);width:100%;max-width:400px;padding:26px 24px}' +
+    '#fbl .hd{text-align:center;margin-bottom:18px}#fbl .hd img{width:64px;height:64px;object-fit:contain}#fbl h1{margin:8px 0 2px;font-size:22px}#fbl .hd p{margin:0;color:#5b6f6c;font-size:14px}' +
+    '#fbl label{display:block;font-size:14px;margin:12px 0 5px;color:#33504c}#fbl input{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:11px 12px;border:1px solid #c9d8d5;border-radius:10px;background:#fff;color:inherit}' +
+    '#fbl input:focus{outline:2px solid #0f766e;outline-offset:1px;border-color:#0f766e}#fbl .b{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px;margin-top:14px;font:inherit;font-size:16px;font-weight:600;border-radius:10px;border:1px solid #0f766e;background:#0f766e;color:#fff;cursor:pointer}' +
+    '#fbl .b.g{background:#fff;color:#1d2b2a;border-color:#c9d8d5}#fbl .b:disabled{opacity:.6;cursor:wait}#fbl .or{display:flex;align-items:center;gap:10px;color:#7b8f8c;font-size:13px;margin:16px 0 2px}#fbl .or:before,#fbl .or:after{content:"";flex:1;border-top:1px solid #d6e3e1}' +
+    '#fbl .lk{display:flex;justify-content:space-between;gap:10px;margin-top:14px;font-size:14px}#fbl a{color:#0f766e;cursor:pointer;text-decoration:underline}#fbl .er{margin:12px 0 0;color:#b42318;font-size:14px;min-height:1em}#fbl .ok{margin:12px 0 0;color:#0f766e;font-size:14px}#fbl .nt{font-size:14px;color:#33504c;line-height:1.7}';
+  function el(h) { var d = document.createElement('div'); d.innerHTML = h; return d.firstElementChild; }
+  var root = null;
+  function shell(inner) {
+    if (!root) {
+      var s = document.createElement('style'); s.textContent = css; document.head.appendChild(s);
+      root = el('<div id="fbl" role="dialog" aria-modal="true" aria-label="الدخول إلى المنصة"></div>');
+      document.body.appendChild(root);
+    }
+    root.hidden = false;
+    root.innerHTML = '<div class="c"><div class="hd"><img src="brand/mark.png" alt=""><h1>إدارة الأوقاف</h1><p>جمعية تحفيظ القرآن الكريم بالليث</p></div>' + inner + '</div>';
+  }
+  function $(q) { return root.querySelector(q); }
+  var ERR = {
+    'auth/invalid-credential': 'البريد أو كلمة المرور غير صحيحة.', 'auth/wrong-password': 'كلمة المرور غير صحيحة.', 'auth/user-not-found': 'لا يوجد حساب بهذا البريد — اضغط «إنشاء حساب».',
+    'auth/invalid-email': 'البريد الإلكتروني غير صحيح.', 'auth/email-already-in-use': 'هذا البريد له حساب مسبقًا — ادخل به، أو اضغط «نسيت كلمة المرور».', 'auth/weak-password': 'كلمة المرور قصيرة — 8 أحرف على الأقل.',
+    'auth/too-many-requests': 'محاولات كثيرة — انتظر قليلًا ثم أعد المحاولة.', 'auth/network-request-failed': 'تعذر الاتصال بالإنترنت — تحقق من الشبكة.', 'auth/popup-closed-by-user': 'أُغلقت نافذة Google قبل إكمال الدخول.',
+    'auth/cancelled-popup-request': 'أُغلقت نافذة Google قبل إكمال الدخول.', 'auth/unauthorized-domain': 'هذا الرابط غير مسموح به في إعدادات المنصة بعد — أبلغ مدير النظام.', 'auth/operation-not-allowed': 'طريقة الدخول هذه غير مفعّلة — أبلغ مدير النظام.',
+    'auth/account-exists-with-different-credential': 'هذا البريد مسجّل بطريقة دخول أخرى — جرّب الدخول بالبريد وكلمة المرور.'
+  };
+  function msg(e) { return ERR[e && e.code] || 'تعذر الدخول — أعد المحاولة.'; }
+  function busy(on) { var b = root.querySelectorAll('button'); for (var i = 0; i < b.length; i++) b[i].disabled = on; }
+  function err(t) { var e = $('.er'); if (e) { e.textContent = t || ''; e.className = 'er'; } }
+  function note(t) { var e = $('.er'); if (e) { e.textContent = t; e.className = 'ok'; } }
+  var G_ICON = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
+
+  function showLogin(mode) {
+    var up = mode === 'up';
+    shell('<button type="button" class="b g" id="fg">' + G_ICON + '<span>الدخول بحساب Google</span></button>' +
+      '<div class="or">أو بالبريد الإلكتروني</div><form id="ff" novalidate>' +
+      (up ? '<label for="fn">الاسم الكامل</label><input id="fn" autocomplete="name" required>' : '') +
+      '<label for="fe">البريد الإلكتروني</label><input id="fe" type="email" dir="ltr" autocomplete="email" required>' +
+      '<label for="fp">كلمة المرور</label><input id="fp" type="password" dir="ltr" autocomplete="' + (up ? 'new-password' : 'current-password') + '" required minlength="8">' +
+      '<button type="submit" class="b" id="fs">' + (up ? 'إنشاء الحساب' : 'دخول') + '</button></form>' +
+      '<div class="lk">' + (up ? '<a id="fm">لدي حساب — الدخول</a><span></span>' : '<a id="fm">إنشاء حساب جديد</a><a id="fr">نسيت كلمة المرور؟</a>') + '</div><p class="er" role="alert"></p>');
+    $('#fg').onclick = function () {
+      err(''); busy(true);
+      var p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
+      auth.signInWithPopup(p).catch(function (e) {
+        if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) return auth.signInWithRedirect(p);
+        busy(false); err(msg(e));
+      });
+    };
+    $('#fm').onclick = function () { showLogin(up ? 'in' : 'up'); };
+    if ($('#fr')) $('#fr').onclick = function () {
+      var e = $('#fe').value.trim(); if (!e) return err('اكتب بريدك الإلكتروني أولًا، ثم اضغط «نسيت كلمة المرور؟».');
+      busy(true); auth.sendPasswordResetEmail(e).then(function () { busy(false); note('أرسلنا إلى بريدك رابطًا لتعيين كلمة مرور جديدة.'); }).catch(function (x) { busy(false); err(msg(x)); });
+    };
+    $('#ff').onsubmit = function (ev) {
+      ev.preventDefault(); err('');
+      var e = $('#fe').value.trim(), pw = $('#fp').value, n = up ? $('#fn').value.trim() : '';
+      if (up && n.length < 3) return err('اكتب اسمك الكامل.');
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return err('البريد الإلكتروني غير صحيح.');
+      if (pw.length < 8) return err('كلمة المرور 8 أحرف على الأقل.');
+      busy(true);
+      var go = up ? auth.createUserWithEmailAndPassword(e, pw).then(function (c) { return c.user.updateProfile({ displayName: n }).then(function () { return c.user.sendEmailVerification(); }).then(function () { showVerify(c.user); }); })
+        : auth.signInWithEmailAndPassword(e, pw);
+      go.catch(function (x) { busy(false); err(msg(x)); });
+    };
+  }
+  function showVerify(u) {
+    shell('<p class="nt">أرسلنا رابط تفعيل إلى بريدك <b dir="ltr">' + String(u.email).replace(/[<>&"]/g, '') + '</b>.<br>افتح الرسالة واضغط الرابط، ثم ارجع هنا واضغط «فعّلت بريدي». إن لم تجدها فابحث في مجلد الرسائل غير المرغوب فيها.</p>' +
+      '<button type="button" class="b" id="fv">فعّلت بريدي — متابعة</button><button type="button" class="b g" id="fx">إعادة إرسال رسالة التفعيل</button>' +
+      '<div class="lk"><a id="fo">الخروج والدخول بحساب آخر</a><span></span></div><p class="er" role="alert"></p>');
+    $('#fv').onclick = function () {
+      busy(true); err('');
+      u.reload().then(function () { if (!auth.currentUser.emailVerified) { busy(false); return err('لم يُفعَّل البريد بعد — اضغط الرابط في الرسالة أولًا.'); } return auth.currentUser.getIdToken(true).then(function () { proceed(auth.currentUser); }); })
+        .catch(function (x) { busy(false); err(msg(x)); });
+    };
+    $('#fx').onclick = function () { busy(true); u.sendEmailVerification().then(function () { busy(false); note('أُعيد إرسال رسالة التفعيل.'); }).catch(function (x) { busy(false); err(msg(x)); }); };
+    $('#fo').onclick = function () { auth.signOut(); };
+  }
+
+  /* ---------- جاهزية الدخول ---------- */
+  var resolveReady, ready = new Promise(function (r) { resolveReady = r; }), started = false;
+  function proceed(u) {
+    if (started) return; started = true; cur = u;
+    if (root) root.hidden = true;
+    fs.collection('profiles').doc(u.uid).set({ name: u.displayName || '', email: String(u.email || '').toLowerCase(), at: new Date().toISOString() }, { merge: true }).catch(function () {});
+    resolveReady(u);
+  }
+  auth.getRedirectResult().catch(function (e) { if (root) err(msg(e)); });
+  auth.onAuthStateChanged(function (u) {
+    if (started) { if (!u || (cur && u.uid !== cur.uid)) location.reload(); return; }
+    if (!u) return showLogin('in');
+    if (!u.emailVerified) return showVerify(u);
+    proceed(u);
+  });
+  function whenDom(f) { if (document.body) f(); else document.addEventListener('DOMContentLoaded', f); }
+  whenDom(function () { if (!started && !auth.currentUser) setTimeout(function () { if (!started && !auth.currentUser && !root) showLogin('in'); }, 1500); });
+
+  window.WAQF_FB = { signOut: function () { return auth.signOut(); }, owners: OWNERS.slice() };
+  window.claude = {
+    use: function (name) {
+      return ready.then(function () {
+        if (name === 'db') return DB;
+        if (name === 'user') return USER;
+        if (name === 'downloads') return DL;
+        if (name === 'assets') return ASSETS;
+        return null;
+      });
+    }
+  };
+})();

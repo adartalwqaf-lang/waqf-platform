@@ -1,0 +1,13 @@
+rules_version = '2';
+// قواعد حماية ملفات المنصة: يرفع الملفات الموظفون المسجّلون فقط، وتُفتح السندات والمرفقات برابطها
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /files/{name} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && request.auth.token.email_verified == true
+                    && request.resource.size < 16 * 1024 * 1024
+                    && request.resource.contentType.matches('image/.*|application/pdf');
+      allow delete: if request.auth != null && request.auth.token.email_verified == true;
+    }
+  }
+}
