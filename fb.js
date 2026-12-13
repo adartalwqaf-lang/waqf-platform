@@ -118,7 +118,9 @@
     '#fbl label{display:block;font-size:14px;margin:12px 0 5px;color:#33504c}#fbl input{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:11px 12px;border:1px solid #c9d8d5;border-radius:10px;background:#fff;color:inherit}' +
     '#fbl input:focus{outline:2px solid #0f766e;outline-offset:1px;border-color:#0f766e}#fbl .b{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px;margin-top:14px;font:inherit;font-size:16px;font-weight:600;border-radius:10px;border:1px solid #0f766e;background:#0f766e;color:#fff;cursor:pointer}' +
     '#fbl .b.g{background:#fff;color:#1d2b2a;border-color:#c9d8d5}#fbl .b:disabled{opacity:.6;cursor:wait}#fbl .or{display:flex;align-items:center;gap:10px;color:#7b8f8c;font-size:13px;margin:16px 0 2px}#fbl .or:before,#fbl .or:after{content:"";flex:1;border-top:1px solid #d6e3e1}' +
-    '#fbl .lk{display:flex;justify-content:space-between;gap:10px;margin-top:14px;font-size:14px}#fbl a{color:#0f766e;cursor:pointer;text-decoration:underline}#fbl .er{margin:12px 0 0;color:#b42318;font-size:14px;min-height:1em}#fbl .ok{margin:12px 0 0;color:#0f766e;font-size:14px}#fbl .nt{font-size:14px;color:#33504c;line-height:1.7}';
+    '#fbl .lk{display:flex;justify-content:space-between;gap:10px;margin-top:14px;font-size:14px}#fbl a{color:#0f766e;cursor:pointer;text-decoration:underline}#fbl .er{margin:12px 0 0;color:#b42318;font-size:14px;min-height:1em}#fbl .ok{margin:12px 0 0;color:#0f766e;font-size:14px}#fbl .nt{font-size:14px;color:#33504c;line-height:1.7}' +
+    '#fbl .pw{position:relative}#fbl .pw input{padding-left:78px}#fbl .eye{position:absolute;left:6px;top:50%;transform:translateY(-50%);min-height:36px;padding:0 10px;border:0;border-radius:8px;background:#eef5f4;color:#0f766e;font:inherit;font-size:14px;font-weight:600;cursor:pointer}' +
+    '#fbl .x{float:left;margin:-10px -8px 0 0;border:0;background:none;font-size:26px;line-height:1;color:#5b6f6c;cursor:pointer;padding:6px 10px}';
   function el(h) { var d = document.createElement('div'); d.innerHTML = h; return d.firstElementChild; }
   var root = null;
   function shell(inner) {
@@ -131,12 +133,25 @@
     root.innerHTML = '<div class="c"><div class="hd"><img src="brand/mark.png" alt=""><h1>إدارة الأوقاف</h1><p>جمعية تحفيظ القرآن الكريم بالليث</p></div>' + inner + '</div>';
   }
   function $(q) { return root.querySelector(q); }
+  function pwField(id, label, ac) {
+    return '<label for="' + id + '">' + label + '</label><div class="pw"><input id="' + id + '" type="password" dir="ltr" autocomplete="' + ac + '" required minlength="8"><button type="button" class="eye" data-for="' + id + '" aria-label="إظهار كلمة المرور">إظهار</button></div>';
+  }
+  function wireEyes() {
+    var bs = root.querySelectorAll('.eye');
+    for (var i = 0; i < bs.length; i++) bs[i].onclick = function () {
+      var inp = root.querySelector('#' + this.getAttribute('data-for')), show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password'; this.textContent = show ? 'إخفاء' : 'إظهار';
+      this.setAttribute('aria-label', show ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور');
+    };
+  }
   var ERR = {
     'auth/invalid-credential': 'البريد أو كلمة المرور غير صحيحة.', 'auth/wrong-password': 'كلمة المرور غير صحيحة.', 'auth/user-not-found': 'لا يوجد حساب بهذا البريد — اضغط «إنشاء حساب».',
     'auth/invalid-email': 'البريد الإلكتروني غير صحيح.', 'auth/email-already-in-use': 'هذا البريد له حساب مسبقًا — ادخل به، أو اضغط «نسيت كلمة المرور».', 'auth/weak-password': 'كلمة المرور قصيرة — 8 أحرف على الأقل.',
     'auth/too-many-requests': 'محاولات كثيرة — انتظر قليلًا ثم أعد المحاولة.', 'auth/network-request-failed': 'تعذر الاتصال بالإنترنت — تحقق من الشبكة.', 'auth/popup-closed-by-user': 'أُغلقت نافذة Google قبل إكمال الدخول.',
     'auth/cancelled-popup-request': 'أُغلقت نافذة Google قبل إكمال الدخول.', 'auth/unauthorized-domain': 'هذا الرابط غير مسموح به في إعدادات المنصة بعد — أبلغ مدير النظام.', 'auth/operation-not-allowed': 'طريقة الدخول هذه غير مفعّلة — أبلغ مدير النظام.',
-    'auth/account-exists-with-different-credential': 'هذا البريد مسجّل بطريقة دخول أخرى — جرّب الدخول بالبريد وكلمة المرور.'
+    'auth/account-exists-with-different-credential': 'هذا البريد مسجّل بطريقة دخول أخرى — جرّب الدخول بالبريد وكلمة المرور.',
+    'auth/requires-recent-login': 'لأمان حسابك: سجّل الخروج، ثم ادخل من جديد، وأعد المحاولة مباشرة.',
+    'auth/credential-already-in-use': 'هذا البريد مرتبط بحساب آخر في المنصة.'
   };
   function msg(e) { return ERR[e && e.code] || 'تعذر الدخول — أعد المحاولة.'; }
   function busy(on) { var b = root.querySelectorAll('button'); for (var i = 0; i < b.length; i++) b[i].disabled = on; }
@@ -150,7 +165,7 @@
       '<div class="or">أو بالبريد الإلكتروني</div><form id="ff" novalidate>' +
       (up ? '<label for="fn">الاسم الكامل</label><input id="fn" autocomplete="name" required>' : '') +
       '<label for="fe">البريد الإلكتروني</label><input id="fe" type="email" dir="ltr" autocomplete="email" required>' +
-      '<label for="fp">كلمة المرور</label><input id="fp" type="password" dir="ltr" autocomplete="' + (up ? 'new-password' : 'current-password') + '" required minlength="8">' +
+      pwField('fp', 'كلمة المرور', up ? 'new-password' : 'current-password') +
       '<button type="submit" class="b" id="fs">' + (up ? 'إنشاء الحساب' : 'دخول') + '</button></form>' +
       '<div class="lk">' + (up ? '<a id="fm">لدي حساب — الدخول</a><span></span>' : '<a id="fm">إنشاء حساب جديد</a><a id="fr">نسيت كلمة المرور؟</a>') + '</div><p class="er" role="alert"></p>');
     $('#fg').onclick = function () {
@@ -161,6 +176,7 @@
         busy(false); err(msg(e));
       });
     };
+    wireEyes();
     $('#fm').onclick = function () { showLogin(up ? 'in' : 'up'); };
     if ($('#fr')) $('#fr').onclick = function () {
       var e = $('#fe').value.trim(); if (!e) return err('اكتب بريدك الإلكتروني أولًا، ثم اضغط «نسيت كلمة المرور؟».');
@@ -191,6 +207,27 @@
     $('#fo').onclick = function () { auth.signOut(); };
   }
 
+  /* ---------- تعيين كلمة مرور للدخول بالبريد مباشرة ---------- */
+  function passwordDialog() {
+    var u = auth.currentUser; if (!u) return;
+    var has = (u.providerData || []).some(function (p) { return p && p.providerId === 'password'; });
+    shell('<button type="button" class="x" id="fc" aria-label="إغلاق">×</button><p class="nt">' + (has ? 'غيّر كلمة المرور التي تدخل بها المنصة ببريدك' : 'عيّن كلمة مرور لتدخل المنصة مباشرة ببريدك') + ' <b dir="ltr">' + String(u.email).replace(/[<>&"]/g, '') + '</b>' + (has ? '' : '، إضافة إلى الدخول بحساب Google') + '.</p>' +
+      '<form id="pf" novalidate>' + pwField('p1', 'كلمة المرور الجديدة', 'new-password') + pwField('p2', 'أعد كتابة كلمة المرور', 'new-password') +
+      '<button type="submit" class="b" id="ps">حفظ كلمة المرور</button></form><p class="er" role="alert"></p>');
+    wireEyes();
+    $('#fc').onclick = function () { root.hidden = true; };
+    $('#pf').onsubmit = function (ev) {
+      ev.preventDefault(); err('');
+      var a = $('#p1').value, b = $('#p2').value;
+      if (a.length < 8) return err('كلمة المرور 8 أحرف على الأقل.');
+      if (a !== b) return err('كلمتا المرور غير متطابقتين.');
+      busy(true);
+      var go = has ? u.updatePassword(a) : u.linkWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, a)).catch(function (e) { if (e && e.code === 'auth/provider-already-linked') return u.updatePassword(a); throw e; });
+      go.then(function () { busy(false); var f = $('#pf'); if (f) f.remove(); note('تم. من الآن تستطيع الدخول ببريدك وكلمة المرور هذه مباشرة.'); setTimeout(function () { root.hidden = true; }, 3500); })
+        .catch(function (x) { busy(false); err(msg(x)); });
+    };
+  }
+
   /* ---------- جاهزية الدخول ---------- */
   var resolveReady, ready = new Promise(function (r) { resolveReady = r; }), started = false;
   function proceed(u) {
@@ -209,7 +246,7 @@
   function whenDom(f) { if (document.body) f(); else document.addEventListener('DOMContentLoaded', f); }
   whenDom(function () { if (!started && !auth.currentUser) setTimeout(function () { if (!started && !auth.currentUser && !root) showLogin('in'); }, 1500); });
 
-  window.WAQF_FB = { signOut: function () { return auth.signOut(); }, owners: OWNERS.slice() };
+  window.WAQF_FB = { signOut: function () { return auth.signOut(); }, passwordDialog: passwordDialog, owners: OWNERS.slice() };
   window.claude = {
     use: function (name) {
       return ready.then(function () {

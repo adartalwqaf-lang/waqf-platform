@@ -536,7 +536,7 @@ function renderTop(){
 function alertCount(){return X?X.late.length+new Set(X.soonL.map(s=>s.x.c.id)).size+X.expL.length+promAlerts().filter(o=>o.s[0]==='broken').length+(bkOwn()&&mode==='db'&&(bkDays()==null||bkDays()>7)?1:0):0}
 function renderNav(){
   const n=alertCount();
-  $('#nav').innerHTML=VIEWS.map(([k,l,i])=>`<a class="nl${view===k?' on':''}${k==='reports'?' wr':k==='import'?' wi':''}" href="#${k}">${ic(i)}<span>${l}</span>${k==='alerts'&&n?`<span class="cnt">${n}</span>`:''}${k==='maint'&&X&&mOpen().length?`<span class="cnt">${mOpen().length}</span>`:''}${k==='reports'&&X&&wfPending().length?`<span class="cnt">${wfPending().length}</span>`:''}</a>`).join('')+`<div class="navft">اليوم ${fd(T)}<br>${esc(hij(T))}${FB&&mode==='db'?`<br><span class="muted">${esc(myEmail)}</span><br><a href="#" data-a="fbOut">تسجيل الخروج</a>`:''}</div>`;
+  $('#nav').innerHTML=VIEWS.map(([k,l,i])=>`<a class="nl${view===k?' on':''}${k==='reports'?' wr':k==='import'?' wi':''}" href="#${k}">${ic(i)}<span>${l}</span>${k==='alerts'&&n?`<span class="cnt">${n}</span>`:''}${k==='maint'&&X&&mOpen().length?`<span class="cnt">${mOpen().length}</span>`:''}${k==='reports'&&X&&wfPending().length?`<span class="cnt">${wfPending().length}</span>`:''}</a>`).join('')+`<div class="navft">اليوم ${fd(T)}<br>${esc(hij(T))}${FB&&mode==='db'?`<br><span class="muted">${esc(myEmail)}</span><br><a href="#" data-a="fbPw">كلمة مرور الدخول</a> · <a href="#" data-a="fbOut">تسجيل الخروج</a>`:''}</div>`;
 }
 function renderBan(){
   const b=[];
@@ -2147,6 +2147,7 @@ const ACT={
   menu:()=>document.body.classList.toggle('navo'),mclose:closeModal,pclose:closePanel,
   pw:id=>openP('w',id),pu:id=>openP('u',id),pt:id=>openP('t',id),pc:id=>openP('c',id),
   tab:(id,a)=>{F[a.dataset.g]=a.dataset.k;forceView()},
+  fbPw:()=>{try{window.WAQF_FB.passwordDialog()}catch(e){}},
   fbOut:async()=>{if(!await ask('تسجيل الخروج من المنصة؟','خروج',false))return;try{await window.WAQF_FB.signOut()}catch(e){}location.reload()},
   sf:(id,a)=>{const g=a.dataset.g,k=a.dataset.k||'';F[g]=F[g]===k?'':k;forceView()},
   addW:()=>waqfForm(),editW:id=>waqfForm(id),delW:delWaqf,addU:id=>unitForm(null,id),editU:id=>unitForm(id),delU:delUnit,
