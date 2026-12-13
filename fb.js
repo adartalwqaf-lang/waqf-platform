@@ -134,7 +134,7 @@
   }
   function $(q) { return root.querySelector(q); }
   function pwField(id, label, ac) {
-    return '<label for="' + id + '">' + label + '</label><div class="pw"><input id="' + id + '" type="password" dir="ltr" autocomplete="' + ac + '" required minlength="8"><button type="button" class="eye" data-for="' + id + '" aria-label="إظهار كلمة المرور">إظهار</button></div>';
+    return '<label for="' + id + '">' + label + '</label><div class="pw"><input id="' + id + '" name="' + (ac === 'current-password' ? 'password' : 'new-password') + '" type="password" dir="ltr" autocomplete="' + ac + '" required minlength="8"><button type="button" class="eye" data-for="' + id + '" aria-label="إظهار كلمة المرور">إظهار</button></div>';
   }
   function wireEyes() {
     var bs = root.querySelectorAll('.eye');
@@ -164,7 +164,7 @@
     shell('<button type="button" class="b g" id="fg">' + G_ICON + '<span>الدخول بحساب Google</span></button>' +
       '<div class="or">أو بالبريد الإلكتروني</div><form id="ff" novalidate>' +
       (up ? '<label for="fn">الاسم الكامل</label><input id="fn" autocomplete="name" required>' : '') +
-      '<label for="fe">البريد الإلكتروني</label><input id="fe" type="email" dir="ltr" autocomplete="email" required>' +
+      '<label for="fe">البريد الإلكتروني</label><input id="fe" name="username" type="email" dir="ltr" autocomplete="username" required>' +
       pwField('fp', 'كلمة المرور', up ? 'new-password' : 'current-password') +
       '<button type="submit" class="b" id="fs">' + (up ? 'إنشاء الحساب' : 'دخول') + '</button></form>' +
       '<div class="lk">' + (up ? '<a id="fm">لدي حساب — الدخول</a><span></span>' : '<a id="fm">إنشاء حساب جديد</a><a id="fr">نسيت كلمة المرور؟</a>') + '</div><p class="er" role="alert"></p>');
