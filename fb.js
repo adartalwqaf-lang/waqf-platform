@@ -120,6 +120,7 @@
     '#fbl .b.g{background:#fff;color:#1d2b2a;border-color:#c9d8d5}#fbl .b:disabled{opacity:.6;cursor:wait}#fbl .or{display:flex;align-items:center;gap:10px;color:#7b8f8c;font-size:13px;margin:16px 0 2px}#fbl .or:before,#fbl .or:after{content:"";flex:1;border-top:1px solid #d6e3e1}' +
     '#fbl .lk{display:flex;justify-content:space-between;gap:10px;margin-top:14px;font-size:14px}#fbl a{color:#0f766e;cursor:pointer;text-decoration:underline}#fbl .er{margin:12px 0 0;color:#b42318;font-size:14px;min-height:1em}#fbl .ok{margin:12px 0 0;color:#0f766e;font-size:14px}#fbl .nt{font-size:14px;color:#33504c;line-height:1.7}' +
     '#fbl .pw{position:relative}#fbl .pw input{padding-left:78px}#fbl .eye{position:absolute;left:6px;top:50%;transform:translateY(-50%);min-height:36px;padding:0 10px;border:0;border-radius:8px;background:#eef5f4;color:#0f766e;font:inherit;font-size:14px;font-weight:600;cursor:pointer}' +
+    '#fbl .rm{display:flex;align-items:center;gap:8px;margin:12px 0 0;font-size:14px;color:#33504c;cursor:pointer}#fbl .rm input{width:20px;height:20px;margin:0;accent-color:#0f766e}' +
     '#fbl .x{float:left;margin:-10px -8px 0 0;border:0;background:none;font-size:26px;line-height:1;color:#5b6f6c;cursor:pointer;padding:6px 10px}';
   function el(h) { var d = document.createElement('div'); d.innerHTML = h; return d.firstElementChild; }
   var root = null;
@@ -144,6 +145,11 @@
       this.setAttribute('aria-label', show ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور');
     };
   }
+  function remember() { try { return localStorage.getItem('waqf_remember') !== '0'; } catch (e) { return true; } }
+  function setRemember(on) {
+    try { localStorage.setItem('waqf_remember', on ? '1' : '0'); } catch (e) {}
+    try { auth.setPersistence(on ? firebase.auth.Auth.Persistence.LOCAL : firebase.auth.Auth.Persistence.SESSION).catch(function () {}); } catch (e) {}
+  }
   var ERR = {
     'auth/invalid-credential': 'البريد أو كلمة المرور غير صحيحة.', 'auth/wrong-password': 'كلمة المرور غير صحيحة.', 'auth/user-not-found': 'لا يوجد حساب بهذا البريد — اضغط «إنشاء حساب».',
     'auth/invalid-email': 'البريد الإلكتروني غير صحيح.', 'auth/email-already-in-use': 'هذا البريد له حساب مسبقًا — ادخل به، أو اضغط «نسيت كلمة المرور».', 'auth/weak-password': 'كلمة المرور قصيرة — 8 أحرف على الأقل.',
@@ -166,6 +172,7 @@
       (up ? '<label for="fn">الاسم الكامل</label><input id="fn" autocomplete="name" required>' : '') +
       '<label for="fe">البريد الإلكتروني</label><input id="fe" name="username" type="email" dir="ltr" autocomplete="username" required>' +
       pwField('fp', 'كلمة المرور', up ? 'new-password' : 'current-password') +
+      '<label class="rm"><input type="checkbox" id="frm"' + (remember() ? ' checked' : '') + '> تذكّرني على هذا الجهاز</label>' +
       '<button type="submit" class="b" id="fs">' + (up ? 'إنشاء الحساب' : 'دخول') + '</button></form>' +
       '<div class="lk">' + (up ? '<a id="fm">لدي حساب — الدخول</a><span></span>' : '<a id="fm">إنشاء حساب جديد</a><a id="fr">نسيت كلمة المرور؟</a>') + '</div><p class="er" role="alert"></p>');
     $('#fg').onclick = function () {
@@ -177,6 +184,8 @@
       });
     };
     wireEyes();
+    setRemember(remember());
+    $('#frm').onchange = function () { setRemember(this.checked); };
     $('#fm').onclick = function () { showLogin(up ? 'in' : 'up'); };
     if ($('#fr')) $('#fr').onclick = function () {
       var e = $('#fe').value.trim(); if (!e) return err('اكتب بريدك الإلكتروني أولًا، ثم اضغط «نسيت كلمة المرور؟».');
