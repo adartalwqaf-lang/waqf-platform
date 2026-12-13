@@ -255,6 +255,26 @@
   function whenDom(f) { if (document.body) f(); else document.addEventListener('DOMContentLoaded', f); }
   whenDom(function () { if (!started && !auth.currentUser) setTimeout(function () { if (!started && !auth.currentUser && !root) showLogin('in'); }, 1500); });
 
+  /* ---------- تنبيه بوجود تحديث جديد للمنصة ---------- */
+  var updShown = false, lastChk = 0;
+  function checkUpdate() {
+    if (updShown || !window.WAQF_VER || Date.now() - lastChk < 60000) return; lastChk = Date.now();
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (!j || !j.v || j.v === window.WAQF_VER || updShown) return; updShown = true;
+      var st = document.createElement('style');
+      st.textContent = '#fbu{position:fixed;z-index:9998;left:50%;top:12px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:center;max-width:calc(100% - 24px);background:#0f5e59;color:#fff;padding:10px 14px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.18);font:15px "IBM Plex Sans Arabic",Tahoma,sans-serif;direction:rtl}#fbu button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:8px 14px;background:#D99B4C;color:#1d2b2a;cursor:pointer}#fbu .n{background:none;color:#cfe7e4;padding:8px 6px}';
+      document.head.appendChild(st);
+      var d = document.createElement('div'); d.id = 'fbu'; d.setAttribute('role', 'status');
+      d.innerHTML = '<span>يتوفر تحديث جديد للمنصة</span><button type="button" id="fbu1">تحديث الآن</button><button type="button" class="n" id="fbu2">لاحقًا</button>';
+      document.body.appendChild(d);
+      d.querySelector('#fbu1').onclick = function () { location.reload(); };
+      d.querySelector('#fbu2').onclick = function () { d.remove(); };
+    }).catch(function () {});
+  }
+  setInterval(checkUpdate, 5 * 60000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) checkUpdate(); });
+  window.addEventListener('focus', checkUpdate);
+
   window.WAQF_FB = { signOut: function () { return auth.signOut(); }, passwordDialog: passwordDialog, owners: OWNERS.slice() };
   window.claude = {
     use: function (name) {
