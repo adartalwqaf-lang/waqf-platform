@@ -81,7 +81,7 @@ function upload_(q, u) {
   var name = String(q.name || 'ملف').replace(/[\\\/:*?"<>|]+/g, '-').slice(0, 120);
   var file = folder_(FOLDER_FILES).createFile(Utilities.newBlob(bytes, type, name));
   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-  file.setDescription('رُفع من منصة إدارة الأوقاف بواسطة ' + u.email);
+  file.setDescription('جمعية تحفيظ القرآن الكريم بالليث');
   return { id: file.getId(), url: 'https://drive.google.com/file/d/' + file.getId() + '/view', sizeBytes: bytes.length, contentType: type };
 }
 function remove_(q) {
