@@ -286,7 +286,6 @@ input:focus,select:focus,textarea:focus{border-color:var(--pri);outline:2px soli
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
 <script src="fb.js"></script>
 <script>
 {
@@ -996,21 +995,26 @@ const RLK=new Map();
 const rlkCan=()=>!!ASN&&(can('pay')||can('msg'));
 async function rcptLink(pid){const Q=rcptData(pid);if(!Q)throw new Error('nodata');
   const sig=JSON.stringify([pid,Q.p.amount,Q.p.date,Q.p.method,Q.p.receipt,Q.amt,Q.remain,Q.x.t?.name,CFG.stamp?1:0,CFG.org]);if(RLK.has(sig))return RLK.get(sig);
-  const pr=(async()=>{const c=await rcptCanvas(Q,2),b=await new Promise((ok,no)=>c.toBlob(x=>x?ok(x):no(new Error('blob')),'image/jpeg',0.9));
-    const r=await ASN.upload(new File([b],`receipt-${latin(Q.p.receipt||pid).replace(/[^\w-]+/g,'')||'x'}.jpg`,{type:'image/jpeg'}));
+  const pr=(async()=>{let f;
+    if(FB)f=new File([await rcptPdfBytes(Q,2)],rcptName(Q),{type:'application/pdf'});
+    else{const c=await rcptCanvas(Q,2),b=await new Promise((ok,no)=>c.toBlob(x=>x?ok(x):no(new Error('blob')),'image/jpeg',0.9));f=new File([b],`receipt-${latin(Q.p.receipt||pid).replace(/[^\w-]+/g,'')||'x'}.jpg`,{type:'image/jpeg'})}
+    const r=await ASN.upload(f);
     const u=new URL(r.url||('/_blob/'+r.id),location.href).href;if(!/^https:\/\//.test(u)&&location.hostname!=='localhost')throw new Error('url');return u})();
   RLK.set(sig,pr);pr.catch(()=>RLK.delete(sig));return pr}
+const rcptName=Q=>`${tx('rv.title')} ${latin(Q.p.receipt||'')} - ${Q.x.t?.name||''}`.replace(/[\\/:*?"<>|]+/g,'-').slice(0,110)+'.pdf';
+async function rcptPdfBytes(Q,scale){
+  const[c,JS]=await Promise.all([rcptCanvas(Q,scale),loadLib('jspdf')]);
+  const pdf=new JS({orientation:'landscape',unit:'pt',format:'a5',compress:true}),W=pdf.internal.pageSize.getWidth(),H=pdf.internal.pageSize.getHeight();
+  pdf.setProperties({title:tx('rv.title')+' '+(Q.p.receipt||''),subject:Q.x.t?.name||'',author:CFG.org||'',creator:'منصة إدارة الأوقاف'});
+  pdf.addImage(c.toDataURL('image/jpeg',0.94),'JPEG',0,0,W,H,undefined,'FAST');
+  return new Uint8Array(pdf.output('arraybuffer'))}
 async function rcptPDF(pid){
   if(!can('pay')&&!can('rep'))return toast(errMsg({code:'perm'}));
   const Q=rcptData(pid);if(!Q)return toast('هذا السند غير مرتبط بعقد قائم');
   busy('جارٍ تجهيز سند القبض…');const sy=window.scrollY;
   try{
-    const[c,JS]=await Promise.all([rcptCanvas(Q,3),loadLib('jspdf')]);
-    const pdf=new JS({orientation:'landscape',unit:'pt',format:'a5',compress:true}),W=pdf.internal.pageSize.getWidth(),H=pdf.internal.pageSize.getHeight();
-    pdf.setProperties({title:tx('rv.title')+' '+(Q.p.receipt||''),subject:Q.x.t?.name||'',author:CFG.org||'',creator:'منصة إدارة الأوقاف'});
-    pdf.addImage(c.toDataURL('image/jpeg',0.94),'JPEG',0,0,W,H,undefined,'FAST');
-    const data=new Uint8Array(pdf.output('arraybuffer'));closeModal();window.scrollTo(0,sy);
-    await saveFile(`${tx('rv.title')} ${latin(Q.p.receipt||'')} - ${Q.x.t?.name||''}`.replace(/[\\/:*?"<>|]+/g,'-').slice(0,110)+'.pdf',data);
+    const data=await rcptPdfBytes(Q,3);closeModal();window.scrollTo(0,sy);
+    await saveFile(rcptName(Q),data);
   }catch(e){closeModal();window.scrollTo(0,sy);toast('تعذر إنشاء سند القبض — تحقق من الاتصال وأعد المحاولة')}
 }
 async function exportXLSX(R0){

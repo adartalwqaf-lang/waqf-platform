@@ -11,8 +11,8 @@
   };
   /* مدراء النظام (المالكون) — يجب أن تطابق القائمة نفسها في firestore.rules */
   var OWNERS = ['adartalwqaf@gmail.com'];
-  /* تخزين الملفات (المرفقات وروابط السندات) — يُفعَّل بعد ترقية المشروع إلى خطة Blaze وتفعيل Storage */
-  var STORAGE = false;
+  /* خدمة Google Drive الخاصة بالجمعية (السندات والمرفقات) — رابط تطبيق Google Apps Script بعد نشره */
+  var DRIVE_URL = '';
 
   if (!window.firebase) { document.write('<p style="font:16px sans-serif;padding:24px;direction:rtl">تعذر تحميل خدمات المنصة — تحقق من الاتصال ثم أعد تحميل الصفحة.</p>'); return; }
   firebase.initializeApp(CONF);
@@ -87,15 +87,26 @@
     }
   };
   var ASSETS = null;
-  if (STORAGE && firebase.storage) {
-    var st = firebase.storage();
+  function b64(blob) {
+    return new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(String(r.result).split(',')[1] || ''); }; r.onerror = function () { no(r.error); }; r.readAsDataURL(blob); });
+  }
+  function drive(body) {
+    return cur.getIdToken().then(function (t) {
+      body.token = t;
+      return fetch(DRIVE_URL, { method: 'POST', body: JSON.stringify(body) });
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || j.error) { var e = new Error((j && j.error) || 'drive_error'); e.code = 'drive_' + ((j && j.error) || 'error'); throw e; }
+      return j;
+    });
+  }
+  if (DRIVE_URL) {
     ASSETS = {
       upload: function (blob) {
-        var type = blob.type || 'application/octet-stream', ext = (String(blob.name || '').split('.').pop() || type.split('/').pop() || 'bin').replace(/[^\w]/g, '').slice(0, 8);
-        var path = 'files/' + Date.now() + '_' + Math.random().toString(36).slice(2, 10) + '.' + ext, ref = st.ref(path);
-        return ref.put(blob, { contentType: type }).then(function () { return ref.getDownloadURL(); }).then(function (url) { return { id: path, url: url, sizeBytes: blob.size, contentType: type }; });
+        var type = blob.type || 'application/octet-stream';
+        return b64(blob).then(function (data) { return drive({ action: 'upload', name: blob.name || 'ملف', type: type, data: data }); })
+          .then(function (j) { return { id: j.id, url: j.url, sizeBytes: j.sizeBytes || blob.size, contentType: j.contentType || type }; });
       },
-      delete: function (id) { return st.ref(id).delete(); },
+      delete: function (id) { return drive({ action: 'delete', id: id }); },
       list: function () { return Promise.resolve({ assets: [], usage: {} }); }
     };
   }
