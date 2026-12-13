@@ -256,6 +256,11 @@
   whenDom(function () { if (!started && !auth.currentUser) setTimeout(function () { if (!started && !auth.currentUser && !root) showLogin('in'); }, 1500); });
 
   /* ---------- تنبيه بوجود تحديث جديد للمنصة ---------- */
+  function go(v) { location.replace(location.pathname + '?v=' + encodeURIComponent(v || Date.now()) + location.hash); }
+  function hardReload() {
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { go(j && j.v); }).catch(function () { go(); });
+  }
   var updShown = false, lastChk = 0;
   function checkUpdate() {
     if (updShown || !window.WAQF_VER || Date.now() - lastChk < 60000) return; lastChk = Date.now();
@@ -267,7 +272,7 @@
       var d = document.createElement('div'); d.id = 'fbu'; d.setAttribute('role', 'status');
       d.innerHTML = '<span>يتوفر تحديث جديد للمنصة</span><button type="button" id="fbu1">تحديث الآن</button><button type="button" class="n" id="fbu2">لاحقًا</button>';
       document.body.appendChild(d);
-      d.querySelector('#fbu1').onclick = function () { location.reload(); };
+      d.querySelector('#fbu1').onclick = function () { go(j.v); };
       d.querySelector('#fbu2').onclick = function () { d.remove(); };
     }).catch(function () {});
   }
@@ -275,7 +280,7 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden) checkUpdate(); });
   window.addEventListener('focus', checkUpdate);
 
-  window.WAQF_FB = { signOut: function () { return auth.signOut(); }, passwordDialog: passwordDialog, owners: OWNERS.slice() };
+  window.WAQF_FB = { signOut: function () { return auth.signOut(); }, passwordDialog: passwordDialog, reload: hardReload, owners: OWNERS.slice() };
   window.claude = {
     use: function (name) {
       return ready.then(function () {
