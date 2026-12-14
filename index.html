@@ -292,8 +292,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--pri);outline:2px soli
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.WAQF_VER="38657ffd1c2f"</script>
-<script src="fb.js?v=38657ffd1c2f"></script>
+<script>window.WAQF_VER="3b26772fc593"</script>
+<script src="fb.js?v=3b26772fc593"></script>
 <script>
 {
 const FB=!!window.WAQF_FB;
@@ -421,6 +421,27 @@ const logoOk=s=>/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(
 /* ---------- state ---------- */
 const EXTRA=['imports','roles','members','invites','access','issued','follows','audit','maint','budgets','files','backups'];
 const D=Object.fromEntries([...COLS,...EXTRA].map(c=>[c,[]]));
+/* نطاق الموظف: الأوقاف التي يعمل عليها (فارغ = كل الأوقاف) */
+const RAW={},SCOPED=['waqfs','units','tenants','contracts','payments','expenses','msgs','follows','maint','files','budgets','issued'];let SCOPE=null;
+const ALL=c=>(SCOPE&&RAW[c])||D[c];
+function myStaff(){const iv=D.invites.find(x=>x.uid&&x.uid===me)||(myEmail&&D.invites.find(x=>!x.uid&&x.email===myEmail)),rd=D.roles.find(x=>x.id===me);return iv||rd||null}
+function applyScope(){
+  if(mode!=='db')return void(SCOPE=null);
+  for(const c of SCOPED)if(RAW[c])D[c]=RAW[c];
+  if(isOwn){SCOPE=null;return}
+  if(!(ok.has('invites')&&ok.has('roles'))){SCOPE=new Set();}else{const src=myStaff(),w=src&&Array.isArray(src.waqfs)?src.waqfs.filter(Boolean):[];SCOPE=w.length?new Set(w):null}
+  if(!SCOPE)return;
+  const W=SCOPE,R=c=>RAW[c]||[];
+  D.waqfs=R('waqfs').filter(w=>W.has(w.id));D.units=R('units').filter(u=>W.has(u.waqfId));const uI=new Set(D.units.map(u=>u.id));
+  D.contracts=R('contracts').filter(c=>W.has(c.waqfId)||uI.has(c.unitId)||cU(c).some(i=>uI.has(i)));const cI=new Set(D.contracts.map(c=>c.id)),tc=new Set(D.contracts.map(c=>c.tenantId)),anyC=new Set(R('contracts').map(c=>c.tenantId));
+  D.tenants=R('tenants').filter(t=>tc.has(t.id)||W.has(t.waqfId)||(!t.waqfId&&!anyC.has(t.id)));const tI=new Set(D.tenants.map(t=>t.id));
+  D.payments=R('payments').filter(p=>cI.has(p.contractId));D.follows=R('follows').filter(f=>cI.has(f.contractId));
+  D.msgs=R('msgs').filter(m=>cI.has(m.contractId)||(!m.contractId&&tI.has(m.tenantId)));
+  D.expenses=R('expenses').filter(e=>W.has(e.waqfId));D.maint=R('maint').filter(m=>W.has(m.waqfId));D.budgets=R('budgets').filter(b=>W.has(b.waqfId));
+  D.issued=R('issued').filter(d=>d.prep&&d.prep.uid===me);
+  const inF=r=>{const[k,id]=String(r||'').split(':');return k==='w'?W.has(id):k==='u'?uI.has(id):k==='c'?cI.has(id):k==='t'?tI.has(id):false};D.files=R('files').filter(f=>inF(f.ref));
+}
+const scopeNames=src=>{const w=src&&Array.isArray(src.waqfs)?src.waqfs:[];return w.map(id=>(RAW.waqfs||D.waqfs).find(x=>x.id===id)?.name).filter(Boolean)};
 const PL=[['pay','تسجيل الدفعات المستلمة'],['msg','إرسال رسائل واتساب للمستأجرين'],['edit','إضافة وتعديل الأوقاف والوحدات والمستأجرين والعقود والمصروفات، والتحقق من إيجار'],['imp','استيراد البيانات من Excel'],['rep','عرض التقارير وتنزيلها وتصدير البيانات'],['del','الحذف والتراجع عن الاستيراد'],['adm','الإعدادات وقوالب الرسائل'],['review','مراجعة التقارير الصادرة'],['approve','اعتماد التقارير الصادرة']];
 const DEFR={staff:{name:'موظف أوقاف',perms:['pay','msg','edit','imp','rep']},collector:{name:'محصّل',perms:['pay','msg']},viewer:{name:'اطلاع فقط',perms:['rep']}};
 let isOwn=false,isEd=false,ROLE='admin',OFF=false,PEND=false,myEmail='',myName='',PERMS=new Set(PL.map(p=>p[0]));
@@ -440,11 +461,12 @@ const F={tf:'',uf:'',cf:'',ctab:'all',mst:'open',rm:T.slice(0,7),ry:T.slice(0,4)
 const setCfg=d=>{CFG={...structuredClone(DEF),...(d||{}),tpl:{...DEF.tpl,...((d&&d.tpl)||{})}}};
 const allOk=()=>COLS.every(c=>ok.has(c))&&ok.has('config');
 const loading=()=>mode==='wait'||(mode==='db'&&!allOk()&&!stale);
-const isEmpty=()=>!loading()&&!D.waqfs.length&&!D.units.length&&!D.tenants.length&&!D.contracts.length;
+const isEmpty=()=>!SCOPE&&!loading()&&!D.waqfs.length&&!D.units.length&&!D.tenants.length&&!D.contracts.length;
 
 /* ---------- computation ---------- */
 const cU=c=>Array.isArray(c.unitIds)&&c.unitIds.length?c.unitIds:[c.unitId];
 function compute(){
+  applyScope();
   const g=+CFG.grace||0,up=+CFG.up||7,ex=+CFG.exp||90;
   const W=new Map(D.waqfs.map(x=>[x.id,x])),U=new Map(D.units.map(x=>[x.id,x])),TN=new Map(D.tenants.map(x=>[x.id,x]));
   const grp=(a,k)=>{const m=new Map();for(const x of a){const v=x[k];if(!m.has(v))m.set(v,[]);m.get(v).push(x)}return m};
@@ -534,7 +556,7 @@ function render(){
 function renderTop(){
   const logo=logoOk(CFG.logo)?`<img src="${esc(CFG.logo)}" alt="">`:`<img src="${esc(brandURL('mark.png'))}" alt="">`;
   $('#brand').innerHTML=`${logo}<div>إدارة الأوقاف<small>${esc(CFG.org||'')}</small></div>`;
-  $('#topb').innerHTML=mode==='local'?`<span class="badge">عرض تجريبي — لا يُحفظ</span>`:mode==='db'&&OFF?`<span class="badge hm">${PEND?'بانتظار التفعيل':'حساب موقوف'}</span>`:mode==='db'&&ROLE!=='admin'&&ROLE!=='none'?`<span class="badge hm">${esc(rName(ROLE))}</span>`:'';
+  $('#topb').innerHTML=mode==='local'?`<span class="badge">عرض تجريبي — لا يُحفظ</span>`:mode==='db'&&OFF?`<span class="badge hm">${PEND?'بانتظار التفعيل':'حساب موقوف'}</span>`:mode==='db'&&ROLE!=='admin'&&ROLE!=='none'?`<span class="badge hm">${esc(rName(ROLE))}${SCOPE&&SCOPE.size?' · '+esc(scopeNames(myStaff()).join('، ')):''}</span>`:'';
 }
 function alertCount(){return X?X.late.length+new Set(X.soonL.map(s=>s.x.c.id)).size+X.expL.length+promAlerts().filter(o=>o.s[0]==='broken').length+(bkOwn()&&mode==='db'&&(bkDays()==null||bkDays()>7)?1:0):0}
 function renderNav(){
@@ -1266,20 +1288,20 @@ const memEmail=id=>id===me?myEmail:((prof(id)||{}).email||'');
 const ownerOnly=()=>{if(mode==='local'||isOwn)return true;toast('إدارة الموظفين والصلاحيات متاحة لمدير النظام فقط');return false};
 function staffRows(){
   const inv=[...D.invites].sort(byAr(x=>x.name)),used=new Set();
-  const L=inv.map(i=>{const m=i.uid?D.members.find(x=>x.id===i.uid):D.members.find(x=>!used.has(x.id)&&memEmail(x.id)&&memEmail(x.id)===i.email);if(m)used.add(m.id);return{kind:'inv',id:i.id,name:i.name,title:i.title||'',email:i.email,role:i.role,off:!!i.off,m,linked:!!i.uid}});
+  const L=inv.map(i=>{const m=i.uid?D.members.find(x=>x.id===i.uid):D.members.find(x=>!used.has(x.id)&&memEmail(x.id)&&memEmail(x.id)===i.email);if(m)used.add(m.id);return{kind:'inv',id:i.id,name:i.name,title:i.title||'',email:i.email,role:i.role,off:!!i.off,m,linked:!!i.uid,ws:scopeNames(i)}});
   for(const m of D.members){if(used.has(m.id)||m.owner||(m.id===me&&isOwn))continue;const r=D.roles.find(x=>x.id===m.id);L.push({kind:'mem',id:m.id,name:m.id===me?'أنت':who(m.id),email:memEmail(m.id),role:(r&&r.role)||'staff',off:!r||!!r.off,pend:!r,m})}
   return L;
 }
 function staffCount(k){const R=ROLES(),n=staffRows().filter(x=>!x.pend&&(R[x.role]?x.role:'staff')===k).length+(k==='admin'&&(isOwn||mode==='local')?1:0);return n?cnt(n,['موظف واحد','موظفان','موظفين','موظفًا']):'لا أحد'}
 function rolesSection(){
   const own=mode==='local'||isOwn,R=ROLES(),L=staffRows(),keys=Object.keys(R);
-  if(!own){const mine=(R[ROLE]||R.staff).perms;return`<section class="card" id="roles"><div class="ch"><h2>حسابك وصلاحياتك</h2>${chip('دورك: '+rName(ROLE),'y')}</div><p class="muted" style="margin-top:0">يدير مدير النظام الموظفين وأدوارهم. هذا ما يتيحه لك دورك الحالي:</p><div class="plist">${PL.map(([p,l])=>`<div class="${mine.includes(p)?'':'muted'}"><b class="${mine.includes(p)?'grn':''}">${mine.includes(p)?'✓':'—'}</b> ${l}</div>`).join('')}</div><p class="meta">الاطلاع على اللوحة والتنبيهات والقوائم متاح لك دائمًا. لطلب صلاحية إضافية راجع مدير النظام.</p></section>`}
+  if(!own){const mine=(R[ROLE]||R.staff).perms;return`<section class="card" id="roles"><div class="ch"><h2>حسابك وصلاحياتك</h2>${chip('دورك: '+rName(ROLE),'y')}</div><p class="muted" style="margin-top:0">يدير مدير النظام الموظفين وأدوارهم. هذا ما يتيحه لك دورك الحالي:</p><div class="plist">${PL.map(([p,l])=>`<div class="${mine.includes(p)?'':'muted'}"><b class="${mine.includes(p)?'grn':''}">${mine.includes(p)?'✓':'—'}</b> ${l}</div>`).join('')}</div>${SCOPE?`<p style="margin:12px 0 0"><b>الأوقاف التي تعمل عليها:</b> ${esc(scopeNames(myStaff()).join('، ')||'—')}</p>`:''}<p class="meta">الاطلاع على اللوحة والتنبيهات والقوائم متاح لك دائمًا. لطلب صلاحية إضافية راجع مدير النظام.</p></section>`}
   const sel=x=>`<select data-srole="${esc(x.kind+'|'+x.id)}" aria-label="دور ${esc(x.name)}" style="width:auto;min-width:150px">${opts(keys.map(k=>[k,R[k].name]),R[x.role]?x.role:'staff',null)}</select>`;
   const st=x=>x.pend?chip('بانتظار تفعيلك','a'):x.off?chip('موقوف','r'):x.m?chip('نشط · آخر دخول '+(x.m.seen?dmy(x.m.seen):''),'g'):chip('لم يدخل بعد','a');
   const rows=[];
   if(own)rows.push(`<tr><td><b>أنت${CFG.ownerName?' — '+esc(CFG.ownerName):''}</b><small>${CFG.ownerTitle?esc(CFG.ownerTitle)+' · ':''}مالك المنصة</small></td><td>${chip(R.admin.name,'y')}</td><td>${chip('نشط','g')}</td><td></td></tr>`);
   const freeInv=L.filter(x=>x.kind==='inv'&&!x.m).length;
-  for(const x of L)rows.push(`<tr><td><b>${esc(x.name)}</b><small>${x.title?esc(x.title)+'<br>':''}${x.email?`<bdi>${esc(x.email)}</bdi>`:''}${x.kind==='mem'?(x.email?' · ':'')+'حساب دخل ولم يُربط بموظف':''}${x.kind==='inv'&&x.m?`<br>${FB?'الحساب المرتبط':'حساب Claude المرتبط'}: ${esc(x.m.id===me?'أنت':who(x.m.id))}`:''}</small></td><td>${own?sel(x):chip(rName(x.role))}</td><td>${st(x)}</td><td>${own?`<span class="acts">${x.kind==='inv'?btn('editStaff','تعديل',{id:x.id,cls:'sm'}):''}${x.kind==='inv'&&!x.m?btn('invSteps','طريقة الدخول',{id:x.id,cls:'sm'}):''}${x.kind==='mem'&&freeInv?btn('linkStaff','ربطه بموظف',{id:x.id,cls:'sm pri'}):''}${x.kind==='inv'&&x.linked?btn('unlinkStaff','فك الربط',{id:x.id,cls:'sm'}):''}${btn('staffOff',x.off?'تفعيل':'إيقاف',{id:x.kind+'|'+x.id,cls:'sm'+(x.off||x.kind==='mem'&&freeInv?'':' dng')+(x.off&&!(x.kind==='mem'&&freeInv)?' pri':'')})}${x.kind==='inv'?btn('invDel','حذف',{id:x.id,cls:'sm dng'}):''}</span>`:''}</td></tr>`);
+  for(const x of L)rows.push(`<tr><td><b>${esc(x.name)}</b><small>${x.title?esc(x.title)+'<br>':''}${x.ws&&x.ws.length?`<span class="amb">الأوقاف: ${esc(x.ws.join('، '))}</span><br>`:''}${x.email?`<bdi>${esc(x.email)}</bdi>`:''}${x.kind==='mem'?(x.email?' · ':'')+'حساب دخل ولم يُربط بموظف':''}${x.kind==='inv'&&x.m?`<br>${FB?'الحساب المرتبط':'حساب Claude المرتبط'}: ${esc(x.m.id===me?'أنت':who(x.m.id))}`:''}</small></td><td>${own?sel(x):chip(rName(x.role))}</td><td>${st(x)}</td><td>${own?`<span class="acts">${x.kind==='inv'?btn('editStaff','تعديل',{id:x.id,cls:'sm'}):''}${x.kind==='inv'&&!x.m?btn('invSteps','طريقة الدخول',{id:x.id,cls:'sm'}):''}${x.kind==='mem'&&freeInv?btn('linkStaff','ربطه بموظف',{id:x.id,cls:'sm pri'}):''}${x.kind==='inv'&&x.linked?btn('unlinkStaff','فك الربط',{id:x.id,cls:'sm'}):''}${btn('staffOff',x.off?'تفعيل':'إيقاف',{id:x.kind+'|'+x.id,cls:'sm'+(x.off||x.kind==='mem'&&freeInv?'':' dng')+(x.off&&!(x.kind==='mem'&&freeInv)?' pri':'')})}${x.kind==='inv'?btn('invDel','حذف',{id:x.id,cls:'sm dng'}):''}</span>`:''}</td></tr>`);
   return`<section class="card" id="roles"><div class="ch"><h2>الموظفون</h2>${own?btn('addStaff','إضافة موظف',{cls:'pri',icon:'plus'}):chip('دورك: '+rName(ROLE),'y')}</div>
   <p class="muted" style="margin-top:0">${own?'أضف الموظف وحدد دوره من هنا، وغيّر دوره أو أوقف حسابه في أي وقت؛ يُطبَّق كل تغيير فورًا. من يدخل المنصة دون أن تضيفه هنا لا يرى شيئًا حتى تفعّله.':'يدير مدير النظام الموظفين وصلاحياتهم.'}</p>
   <div class="tw"><table class="stack"><thead><tr><th>الموظف</th><th>الدور</th><th>الحالة</th><th></th></tr></thead><tbody>${rows.join('')||`<tr><td colspan="4" class="empty" data-l="">لم يُضف أي موظف بعد</td></tr>`}</tbody></table></div></section>
@@ -1303,10 +1325,10 @@ async function delRoleDef(k){if(!ownerOnly())return;const R=ROLES();if(!R[k]||!R
   if(await ask(`حذف دور «${R[k].name}»؟`,'حذف')){const o=storedRoles();delete o[k];saveRoles(o,'تم حذف الدور')}}
 function addStaff(){
   if(!ownerOnly())return;const R=ROLES();
-  formModal('إضافة موظف',[{k:'name',l:'اسم الموظف',req:1,full:1},{k:'title',l:'المسمى الوظيفي (يظهر في التقارير)',full:1,ph:'مثال: محاسب، مسؤول تحصيل'},{k:'email',l:FB?'بريده الإلكتروني الذي يدخل به المنصة':'بريده الإلكتروني الذي يدخل به إلى Claude',req:1,full:1,t:'email',ph:'name@example.com'},{k:'role',l:'الدور',t:'select',req:1,full:1,empty:false,def:'staff',opts:Object.keys(R).map(k=>[k,R[k].name+' — '+cnt(R[k].perms.length,['صلاحية واحدة','صلاحيتان','صلاحيات','صلاحية'])])}],{},async v=>{
+  formModal('إضافة موظف',[{k:'name',l:'اسم الموظف',req:1,full:1},{k:'title',l:'المسمى الوظيفي (يظهر في التقارير)',full:1,ph:'مثال: محاسب، مسؤول تحصيل'},{k:'email',l:FB?'بريده الإلكتروني الذي يدخل به المنصة':'بريده الإلكتروني الذي يدخل به إلى Claude',req:1,full:1,t:'email',ph:'name@example.com'},{k:'role',l:'الدور',t:'select',req:1,full:1,empty:false,def:'staff',opts:Object.keys(R).map(k=>[k,R[k].name+' — '+cnt(R[k].perms.length,['صلاحية واحدة','صلاحيتان','صلاحيات','صلاحية'])])},{k:'waqfs',l:'الأوقاف التي يعمل عليها',t:'multi',full:1,opts:wOpts(),hint:'لا تضع أي علامة ليعمل على كل الأوقاف. إن حددت أوقافًا فلن يرى غيرها ولن يعمل إلا عليها.'}],{},async v=>{
     const e=latin(v.email).trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e))return'البريد الإلكتروني غير صحيح';
     if(D.invites.some(x=>x.email===e))return'هذا البريد مضاف مسبقًا';
-    await raw('invites',ekey(e),{name:v.name,title:v.title||'',email:e,role:v.role,off:false,at:new Date().toISOString(),by:me||null});
+    await raw('invites',ekey(e),{name:v.name,title:v.title||'',email:e,role:v.role,waqfs:(v.waqfs||[]).filter(i=>D.waqfs.some(w=>w.id===i)),off:false,at:new Date().toISOString(),by:me||null});
     if(D.members.some(m=>memEmail(m.id)===e))toast('تمت الإضافة وطُبّق الدور فورًا');else setTimeout(()=>shareSteps(e,v.name,v.role,true),60)},{save:'إضافة'});
 }
 function shareSteps(email,name,role,fresh){
@@ -1330,7 +1352,7 @@ async function toggleOff(key){if(!ownerOnly())return;const[kind,id]=key.split('|
   if(off&&!await ask(`إيقاف حساب ${nm}؟ لن يرى أي بيانات في المنصة حتى تعيد تفعيله.`,'إيقاف'))return;
   const{id:_,...b}=src;run(()=>raw(kind==='inv'?'invites':'roles',id,{...b,role:b.role||'staff',off,at:new Date().toISOString(),by:me||null}),off?'تم إيقاف الحساب':'تم تفعيل الحساب')}
 function editStaff(id){if(!ownerOnly())return;const i=D.invites.find(x=>x.id===id);if(!i)return;
-  formModal('تعديل بيانات الموظف',[{k:'name',l:'اسم الموظف (يظهر في التقارير)',req:1,full:1},{k:'title',l:'المسمى الوظيفي',full:1,ph:'مثال: محاسب'}],i,async v=>{const{id:_,...b}=i;await raw('invites',id,{...b,name:v.name,title:v.title||''});toast('تم حفظ بيانات الموظف')})}
+  formModal('تعديل بيانات الموظف',[{k:'name',l:'اسم الموظف (يظهر في التقارير)',req:1,full:1},{k:'title',l:'المسمى الوظيفي',full:1,ph:'مثال: محاسب'},{k:'waqfs',l:'الأوقاف التي يعمل عليها',t:'multi',full:1,opts:wOpts(),hint:'لا تضع أي علامة ليعمل على كل الأوقاف. إن حددت أوقافًا فلن يرى غيرها ولن يعمل إلا عليها.'}],{...i,waqfs:i.waqfs||[]},async v=>{const{id:_,...b}=i;await raw('invites',id,{...b,name:v.name,title:v.title||'',waqfs:(v.waqfs||[]).filter(x=>D.waqfs.some(w=>w.id===x))});toast('تم حفظ بيانات الموظف')})}
 function linkStaff(uid){if(!ownerOnly())return;const L=staffRows().filter(x=>x.kind==='inv'&&!x.m);if(!L.length)return toast('لا يوجد موظف مُضاف بانتظار الربط — أضفه أولًا من «إضافة موظف»');
   const acc=who(uid),em=memEmail(uid);
   modal(`${mh('ربط حساب بموظف')}<div class="mb"><p>دخل المنصة حساب${FB?'':' Claude'} باسم <b>${esc(acc)}</b>${em?` (<bdi>${esc(em)}</bdi>)`:''}. اختر الموظف الذي يعود له هذا الحساب، فيأخذ دوره وصلاحياته فورًا:</p><div class="fl"><label for="lk">الموظف</label><select id="lk">${opts(L.map(x=>[x.id,x.name+' — '+x.email+' — '+rName(x.role)]),L[0].id,null)}</select></div><p class="note">تأكد من صاحب الحساب قبل الربط؛ فالربط يمنحه صلاحيات الموظف المختار.</p></div><div class="mf"><button type="button" class="btn pri" id="lkgo">ربط</button><button type="button" class="btn" data-a="mclose">إلغاء</button></div>`);
@@ -1694,12 +1716,13 @@ const run=async(fn,okMsg)=>{try{await fn();if(okMsg)toast(okMsg)}catch(e){toast(
 
 /* ---------- entity forms ---------- */
 function waqfForm(id){
+  if(!id&&SCOPE)return toast('حسابك مقيّد بأوقاف محددة؛ إضافة وقف جديد لمدير النظام');
   const w=id?D.waqfs.find(x=>x.id===id):null;
   formModal(w?'تعديل بيانات الوقف':'إضافة وقف',[
     {k:'name',l:'اسم الوقف',req:1,full:1,ph:'مثال: وقف عمارة الخير'},{k:'type',l:'نوع الوقف',t:'select',keep:1,opts:WTYPES.map(x=>[x,x]),def:'عمارة سكنية'},{k:'city',l:'المدينة'},
     {k:'district',l:'الحي / الموقع'},{k:'deed',l:'رقم الصك'},{k:'benef',l:'مصرف الوقف',ph:'الجهة أو الغرض المستفيد'},{k:'nazir',l:'ناظر الوقف'},
     {k:'map',l:'رابط الموقع على الخريطة',full:1,ph:'https://maps.google.com/…'},{k:'notes',l:'ملاحظات',t:'area',full:1}],w,async v=>{
-    if(D.waqfs.some(x=>x.id!==id&&x.name.trim()===v.name))return'يوجد وقف مسجل بنفس الاسم';
+    if(ALL('waqfs').some(x=>x.id!==id&&x.name.trim()===v.name))return'يوجد وقف مسجل بنفس الاسم';
     if(v.map&&!/^https:\/\//.test(v.map))return'رابط الخريطة يجب أن يبدأ بـ https://';
     const nid=await put('waqfs',id,v);toast(id?'تم حفظ التعديلات':'تمت إضافة الوقف');if(!id)openP('w',nid)});
 }
@@ -1797,10 +1820,10 @@ async function syncTenantLink(sv){
 }
 const uOpts=wid=>D.units.filter(u=>u.waqfId===wid).sort(byAr(u=>u.no)).map(u=>[u.id,u.no]);
 async function delTenant(id){
-  if(D.contracts.some(c=>c.tenantId===id))return toast('لا يمكن حذف مستأجر له عقود مسجلة.');
+  if(ALL('contracts').some(c=>c.tenantId===id))return toast('لا يمكن حذف مستأجر له عقود مسجلة.');
   if(await ask('حذف هذا المستأجر نهائيًا؟','حذف'))run(async()=>{await del('tenants',id);closePanel()},'تم حذف المستأجر');
 }
-function nextNo(){const y=T.slice(0,4),used=new Set(D.contracts.map(c=>c.no));let n=D.contracts.filter(c=>String(c.no||'').startsWith(y+'-')).length+1;while(used.has(y+'-'+String(n).padStart(3,'0')))n++;return y+'-'+String(n).padStart(3,'0')}
+function nextNo(){const y=T.slice(0,4),used=new Set(ALL('contracts').map(c=>c.no));let n=ALL('contracts').filter(c=>String(c.no||'').startsWith(y+'-')).length+1;while(used.has(y+'-'+String(n).padStart(3,'0')))n++;return y+'-'+String(n).padStart(3,'0')}
 function contractForm(id,preset={}){
   if(!D.tenants.length||!D.units.length)return toast(!D.units.length?'أضف وقفًا ووحدة أولًا':'أضف مستأجرًا أولًا');
   const c=id?D.contracts.find(x=>x.id===id):null;
@@ -1822,7 +1845,7 @@ function contractForm(id,preset={}){
     const r=+val.rent;if(!(r>0))return'أدخل قيمة الإيجار السنوي';if(val.end<val.start)return'تاريخ النهاية قبل تاريخ البداية';
     if(val.dueOn){if(!isD(val.due))return'اكتب تاريخ أول استحقاق، أو ألغِ اختيار «تاريخ الاستحقاق يختلف عن تاريخ بداية العقد»';const de=dueErr(val);if(de)return de}
     if(!val.dueOn||val.due===val.start)val.due='';delete val.dueOn;
-    if(D.contracts.some(o=>o.id!==id&&String(o.no).trim()===val.no))return'رقم العقد مستخدم في عقد آخر';
+    if(ALL('contracts').some(o=>o.id!==id&&String(o.no).trim()===val.no))return'رقم العقد مستخدم في عقد آخر';
     const ee=ejarErr(val.ejar,val.tenantId,id);if(ee)return ee;val.ejar=ejN(val.ejar);
     const reset=c&&c.ejV&&(['ejar','tenantId','unitId','start','end','freq'].some(k=>String(c[k]??'')!==String(val[k]??''))||+c.rent!==r||cU(c).join()!==[val.unitId,...(val.more||[])].filter((x,i,a)=>a.indexOf(x)===i).join());if(reset)Object.assign(val,{ejV:'',ejNote:'',ejAt:'',ejBy:null});
     const un=D.units.find(u=>u.id===val.unitId);if(!un||un.waqfId!==val.waqfId)return'اختر وحدة تابعة للوقف المحدد';
@@ -1862,7 +1885,7 @@ async function delContract(id){
   if(D.payments.some(p=>p.contractId===id))return toast('لا يمكن حذف عقد عليه سندات قبض؛ احذف السندات أولًا أو افسخ العقد.');
   if(await ask('حذف هذا العقد وجدول دفعاته نهائيًا؟','حذف'))run(async()=>{await del('contracts',id);for(const m of D.msgs.filter(m=>m.contractId===id))await del('msgs',m.id);closePanel()},'تم حذف العقد');
 }
-function nextReceipt(){let m=1000;for(const p of D.payments){const n=parseInt(latin(p.receipt),10);if(n>m&&n<1e9)m=n}return String(m+1)}
+function nextReceipt(){let m=1000;for(const p of ALL('payments')){const n=parseInt(latin(p.receipt),10);if(n>m&&n<1e9)m=n}return String(m+1)}
 function payForm(cid,pid){
   if(!can('pay'))return toast(errMsg({code:'perm'}));
   const p=pid?D.payments.find(x=>x.id===pid):null;if(pid&&!p)return;cid=p?p.contractId:cid;
@@ -1875,7 +1898,7 @@ function payForm(cid,pid){
     {k:'method',l:'طريقة الدفع',t:'select',req:1,opts:METHODS.map(m=>[m,m])},{k:'receipt',l:'رقم سند القبض',req:1,def:nextReceipt()},
     {k:'note',l:'ملاحظات',full:1}],p||{contractId:cid||''},async v=>{
     delete v.q;const x=X.CS.get(v.contractId);if(!x)return'اختر العقد';if(!(v.amount>0))return'أدخل مبلغًا صحيحًا';if(v.date>T)return'تاريخ الاستلام لا يمكن أن يكون في المستقبل';
-    v.receipt=latin(v.receipt);if(D.payments.some(o=>o.id!==pid&&String(o.receipt).trim()===v.receipt))return`رقم السند ${v.receipt} مستخدم في سند آخر`;
+    v.receipt=latin(v.receipt);if(ALL('payments').some(o=>o.id!==pid&&String(o.receipt).trim()===v.receipt))return`رقم السند ${v.receipt} مستخدم في سند آخر`;
     v.waqfId=x.w?.id||x.c.waqfId||'';const nid=await put('payments',pid,v);
     toast(pid?'تم تعديل السند':`تم تسجيل ${money(v.amount)} ر.س`,!pid&&validPhone(normPhone(x.t?.phone))?['إرسال إيصال واتساب',()=>receiptMsg(nid)]:null)},
     {extra:'<div id="psum" class="box" hidden></div>'});
@@ -2306,9 +2329,9 @@ function startLocal(){mode='local';const d=demoData();for(const c of COLS)D[c]=d
 function subscribe(){
   const tm=setTimeout(()=>{if(!allOk()){stale=true;sched()}},10000);
   const done=()=>{if(allOk()){clearTimeout(tm);stale=false}};
-  for(const c of COLS)db.collection(c).onSnapshot(s=>{D[c]=s.docs.map(d=>({...d.data(),id:d.id}));if(!s.metadata.fromCache){ok.add(c);done()}sched()},e=>{ok.add(c);errs.add(c);done();sched()});
+  for(const c of COLS)db.collection(c).onSnapshot(s=>{RAW[c]=D[c]=s.docs.map(d=>({...d.data(),id:d.id}));if(!s.metadata.fromCache){ok.add(c);done()}sched()},e=>{ok.add(c);errs.add(c);done();sched()});
   subBk();
-  for(const c of EXTRA)if(c!=='backups')db.collection(c).onSnapshot(s=>{D[c]=s.docs.map(d=>({...d.data(),id:d.id}));if(!s.metadata.fromCache)ok.add(c);sched()},()=>{ok.add(c);sched()});
+  for(const c of EXTRA)if(c!=='backups')db.collection(c).onSnapshot(s=>{RAW[c]=D[c]=s.docs.map(d=>({...d.data(),id:d.id}));if(!s.metadata.fromCache)ok.add(c);sched()},()=>{ok.add(c);sched()});
   db.doc('config/main').onSnapshot(s=>{setCfg(s.exists?s.data():{});if(!s.metadata.fromCache){ok.add('config');done()}sched()},e=>{ok.add('config');done();sched()});
 }
 async function init(){
