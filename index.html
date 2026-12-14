@@ -292,8 +292,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--pri);outline:2px soli
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.WAQF_VER="3123ae30fc44"</script>
-<script src="fb.js?v=3123ae30fc44"></script>
+<script>window.WAQF_VER="7a6c89cf0b49"</script>
+<script src="fb.js?v=7a6c89cf0b49"></script>
 <script>
 {
 const FB=!!window.WAQF_FB;
@@ -1727,8 +1727,8 @@ function tenantForm(id){
     {k:'phone',l:'رقم الجوال (واتساب)',t:'tel',req:1,ph:'05xxxxxxxx'},{k:'phone2',l:'جوال إضافي',t:'tel'},
     {k:'waqfId',l:'الوقف الذي يستأجر فيه (اختياري)',t:'select',opts:wOpts()},{k:'unitIds',l:'وحدته أو وحداته',t:'multi',full:1,opts:uOpts(t.waqfId),hint:'إذا غيّرت وحدته وله عقد ساري، يُنقل العقد معه بدفعاته'},{k:'notes',l:'ملاحظات',t:'area',full:1}],t,async (v,fm)=>{
     v.unitIds=v.waqfId?(v.unitIds||[]).filter(i=>D.units.some(u=>u.id===i&&u.waqfId===v.waqfId)):[];
-    let pl=null;if(id){const ol=tLink(t);if(v.waqfId!==ol.w||!sameSet(v.unitIds,ol.u))pl=movePlan(id,v.waqfId,v.unitIds)}
-    if(pl&&pl.err)return pl.err;if(pl&&pl.O&&!fm.querySelector('#mvok')?.checked)return'ضع علامة على «نعم، بدّل العقدين بين الوحدتين» للمتابعة، أو أعد الوحدة كما كانت.';
+    const pl=id?movePlan(id,v.waqfId,v.unitIds):null;
+    if(pl&&pl.err)return pl.err;if(pl&&pl.O&&!fm.querySelector('#mvok')?.checked)return`ضع علامة على «نعم، بدّل العقدين بين الوحدتين» للمتابعة، أو اختر وحدة عقده الحالية «${pl.from}» إذا كان عقده على الوحدة الصحيحة.`;
     const ph=normPhone(v.phone);if(!validPhone(ph))return'رقم الجوال غير صحيح. اكتبه بصيغة 05xxxxxxxx';
     v.phone=/^9665/.test(ph)?'0'+ph.slice(3):ph;v.idNo=latin(v.idNo);
     const dup=v.idNo&&D.tenants.find(x=>x.id!==id&&latin(x.idNo)===v.idNo);if(dup)return`رقم الهوية مسجل مسبقًا للمستأجر «${dup.name}»`;
@@ -1736,17 +1736,17 @@ function tenantForm(id){
     const nid=await put('tenants',id,v);toast(pl?(pl.O?'تم الحفظ وتبديل العقدين بين الوحدتين':'تم الحفظ ونقل العقد إلى الوحدة الجديدة'):id?'تم حفظ التعديلات':'تمت إضافة المستأجر');if(!id&&!P)openP('t',nid)},
     {extra:id?'<div class="note" id="mvbox" role="status" hidden></div>':''});
   const fm=$('#modal form'),mv=$('#mvbox');
-  const upd=()=>{if(!mv)return;const v=readForm(fm),ol=tLink(t),u=(v.unitIds||[]);const pl=v.waqfId!==ol.w||!sameSet(u,ol.u)?movePlan(id,v.waqfId,u):null;
+  const upd=()=>{if(!mv)return;const v=readForm(fm),pl=movePlan(id,v.waqfId,v.unitIds||[]);
     mv.hidden=!pl;if(!pl)return;mv.classList.toggle('bad',!!pl.err);mv.innerHTML=esc(planText(pl))+(pl.O?'<label class="chk" style="margin-top:8px"><input type="checkbox" id="mvok"> نعم، بدّل العقدين بين الوحدتين</label>':'')};
   fm.elements.waqfId.addEventListener('change',()=>{$('#f_unitIds').innerHTML=mchk(uOpts(fm.elements.waqfId.value),[]);upd()});
-  fm.addEventListener('change',e=>{if(e.target.closest('#f_unitIds'))upd()});
+  fm.addEventListener('change',e=>{if(e.target.closest('#f_unitIds'))upd()});upd();
 }
 /* نقل عقد المستأجر الساري مع وحدته حتى تبقى بياناته كلها معًا */
 const uNo2=i=>D.units.find(u=>u.id===i)?.no||'';
 const ovl=(o,s,e)=>!(o.term&&o.term<o.start)&&o.start<=e&&s<=(o.term||o.end);
 function movePlan(tid,wid,uids){
   if(!tid||!wid||!uids.length)return null;const cs=curCs(tid);if(!cs.length)return null;
-  const cu=cU(cs[0].c);if(cs.some(x=>!sameSet(cU(x.c),cu))){if(cs.every(x=>cU(x.c).every(i=>uids.includes(i))))return null;return{err:'لهذا المستأجر عقود سارية على وحدات مختلفة؛ غيّر الوحدة من داخل كل عقد على حدة (العقد ← تعديل).'}}
+  const cu=cU(cs[0].c);if(cs.some(x=>!sameSet(cU(x.c),cu))){if(cs.every(x=>cU(x.c).every(i=>uids.includes(i))))return null;return{err:'لهذا المستأجر عقود سارية على وحدات مختلفة؛ اختر في «وحدته أو وحداته» كل وحدات عقوده، أو غيّر الوحدة من داخل كل عقد على حدة (العقد ← تعديل).'}}
   if(sameSet(cu,uids))return null;
   const M=cs.map(x=>x.c),ids=new Set(M.map(c=>c.id)),from=cu.map(uNo2).join('، '),to=uids.map(uNo2).join('، ');
   const O=D.contracts.filter(o=>!ids.has(o.id)&&cU(o).some(i=>uids.includes(i))&&M.some(c=>ovl(o,c.start,c.term||c.end)));
