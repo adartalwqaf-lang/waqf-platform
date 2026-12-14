@@ -166,7 +166,7 @@ textarea{resize:vertical;line-height:1.65}
 input:focus,select:focus,textarea:focus{border-color:var(--pri);outline:2px solid var(--prit)}
 .chk{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:500}.chk input{width:20px;height:20px;min-height:0}
 .err{color:var(--red);background:var(--redt);padding:10px 12px;border-radius:10px;margin:12px 0 0!important;font-size:14px}
-.note{color:var(--amb);background:var(--ambt);padding:10px 12px;border-radius:10px;font-size:14px;margin:12px 0 0}.note.bad{color:var(--red);background:var(--redt,#fdecea)}
+.note{color:var(--amb);background:var(--ambt);padding:10px 12px;border-radius:10px;font-size:14px;margin:12px 0 0}.fxn{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.fxu{margin-top:10px}.note.bad{color:var(--red);background:var(--redt,#fdecea)}
 .box{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:14px;background:var(--bg)}
 .box .ch{margin-bottom:8px}
 .sch{display:grid;gap:6px;max-height:300px;overflow:auto}
@@ -292,8 +292,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--pri);outline:2px soli
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.WAQF_VER="7a6c89cf0b49"</script>
-<script src="fb.js?v=7a6c89cf0b49"></script>
+<script>window.WAQF_VER="38657ffd1c2f"</script>
+<script src="fb.js?v=38657ffd1c2f"></script>
 <script>
 {
 const FB=!!window.WAQF_FB;
@@ -512,7 +512,7 @@ function quality(){
     if(!X.W.has(us.u.waqfId))add('e',`الوحدة «${us.u.no}» غير مرتبطة بوقف موجود`,'pu',us.u.id);
   }
   for(const t of D.tenants){const lk=tLink(t),cs=curCs(t.id);if(!lk.u.length||!cs.length)continue;const cu=[...new Set(cs.flatMap(x=>cU(x.c)))];
-    if(!sameSet(lk.u,cu))add('w',`المستأجر «${t.name}»: وحدته في بياناته (${lk.u.map(uNo2).join('، ')}) تختلف عن وحدة عقده الساري (${cu.map(uNo2).join('، ')}) — افتح بياناته واختر الوحدة الصحيحة؛ فإن اخترت غير وحدة العقد نُقل العقد معه`,'pt',t.id)}
+    if(!sameSet(lk.u,cu))add('w',`المستأجر «${t.name}»: وحدته في بياناته (${lk.u.map(uNo2).join('، ')}) تختلف عن وحدة عقده الساري (${cu.map(uNo2).join('، ')}) — اضغط «فتح وتصحيح» واختر وحدته الصحيحة`,'fixU',t.id)}
   for(const w of D.waqfs)if(!String(w.deed||'').trim())add('w',`${w.name}: رقم الصك غير مسجل`,'pw',w.id);
   const rc=new Map();
   for(const p of D.payments){
@@ -690,7 +690,8 @@ VR.tenants=()=>{
   const ag=t=>{const a=agg.get(t.id)||A0();a.t=t;a.miss=!String(t.idNo||'').trim()||!validPhone(normPhone(t.phone));return a};
   const SD=SF_T(),base=[...D.tenants].filter(t=>!q||[t.name,latin(t.phone),dispPhone(normPhone(t.phone)),latin(t.idNo)].join(' ').includes(qd)).sort(byAr(t=>t.name)).map(ag);
   const list=sfApply('tf',SD,base).map(a=>a.t),pl=t=>{const p=tPlace(t);return[p.w,p.u].filter(Boolean).join(' · ')||'—'};
-  return`<div class="vh"><div><h1>المستأجرون</h1><p class="sub">${D.tenants.length} مستأجر</p></div><div class="acts w">${btn('addT','إضافة مستأجر',{cls:'pri',icon:'plus'})}</div></div>
+  const um=uMis().length;
+  return`<div class="vh"><div><h1>المستأجرون</h1><p class="sub">${D.tenants.length} مستأجر</p></div><div class="acts w">${btn('addT','إضافة مستأجر',{cls:'pri',icon:'plus'})}</div></div>${um?`<div class="note fxn" style="margin:0 0 14px">${um===1?'مستأجر واحد وحدته':um===2?'مستأجران وحدتاهما':um+(um<=10?' مستأجرين':' مستأجرًا')+' وحداتهم'} في بياناتهم تختلف عن وحدة عقدهم بسبب تعديلات سابقة. ${btn('fixU','مراجعة وتصحيح',{cls:'sm pri'})}</div>`:''}
   <div class="tb"><input id="q_t" class="grow" type="search" data-f="tq" value="${esc(F.tq)}" placeholder="بحث بالاسم أو الجوال أو رقم الهوية…"></div>${sfBar('tf',SD,base)}${sfRes('tf',SD,list.length,base.length)}
   <div class="card" style="padding:6px 12px"><div class="tw"><table class="stack"><thead><tr><th>المستأجر</th><th>الوقف · الوحدة</th><th>الجوال</th><th class="n">عقود نشطة</th><th class="n">المتأخر</th><th class="n">المتبقي</th><th></th></tr></thead><tbody>${list.map(t=>{const a=agg.get(t.id)||A0(),ph=normPhone(t.phone),lk=tLink(t);return`<tr class="cl" data-a="pt" data-id="${esc(t.id)}"><td><b>${esc(t.name)}</b><small>${t.kind==='o'?'منشأة':'فرد'}${t.idNo?' · '+esc(t.idNo):' · '+'<span class="amb">بلا رقم هوية</span>'}</small></td><td>${esc(pl(t))}${!a.act&&!a.fut?`<small class="${a.n?'muted':'amb'}">${a.n?'لا عقد ساري':'لا يوجد عقد مسجل'}</small>`:''}</td><td><bdi>${esc(dispPhone(ph))}</bdi>${validPhone(ph)?'':' '+chip('غير صحيح','r')}</td><td class="n">${a.act}</td><td class="n ${a.over>0?'red':''}">${money(a.over)}</td><td class="n">${money(a.rem)}</td><td><span class="rbt">${!a.act&&!a.fut?btn('addC','عقد جديد',{cls:'sm',icon:'plus',w:1,x:` data-t="${esc(t.id)}"${lk.u.length===1?` data-u="${esc(lk.u[0])}"`:''}`}):''}${btn('wat','واتساب',{id:t.id,cls:'sm wa',icon:'msg',w:'wm'})}</span></td></tr>`}).join('')||`<tr><td colspan="7" class="empty">لا يوجد مستأجرون مطابقون</td></tr>`}</tbody></table></div></div>`;
 };
@@ -1770,6 +1771,22 @@ async function applyMove(pl){
     const ot=D.tenants.find(t=>t.id===pl.O[0].tenantId);
     if(ot){const lk=tLink(ot);if(!lk.w||lk.u.includes(pl.uids[0]))try{await put('tenants',ot.id,{waqfId:bw,unitIds:[pl.back]})}catch(e){}}}
 }
+/* تصحيح المستأجرين الذين تختلف وحدتهم عن وحدة عقدهم (من تعديلات سابقة) */
+function uMis(){const out=[];for(const t of D.tenants){const lk=tLink(t),cs=curCs(t.id);if(!lk.u.length||!cs.length)continue;const cu=[...new Set(cs.flatMap(x=>cU(x.c)))];if(!sameSet(lk.u,cu))out.push({t,lk,cu,cs})}return out.sort((a,b)=>byAr(x=>x.t.name)(a,b))}
+function fixUnits(){const L=uMis();if(!L.length){closeModal();return toast('لا توجد اختلافات — كل المستأجرين وحداتهم مطابقة لعقودهم')}
+  const nm=a=>a.map(uNo2).join('، ');
+  modal(`${mh('تصحيح وحدات المستأجرين')}<div class="mb"><p>هؤلاء المستأجرون وحدتهم المسجلة في بياناتهم تختلف عن الوحدة المسجلة في عقدهم. اختر لكل واحد منهم وحدته الصحيحة:</p>
+  ${L.map(m=>{const ws=wName(m.lk.w),cw=m.cs[0].w?.name||'';return`<div class="box fxu"><b>${esc(m.t.name)}</b><div class="muted" style="font-size:14px;margin:4px 0 10px">في بياناته: <b>${esc(nm(m.lk.u))}</b>${ws&&ws!==cw?` (${esc(ws)})`:''} · في عقده <bdi>${esc(m.cs.map(x=>x.c.no).join('، '))}</bdi>: <b>${esc(nm(m.cu))}</b>${cw&&ws!==cw?` (${esc(cw)})`:''}</div>
+    <div class="acts wr">${btn('fxMove',`الصحيحة ${esc(nm(m.lk.u))} — انقل العقد إليها`,{id:m.t.id,cls:'sm pri'})}${btn('fxKeep',`الصحيحة ${esc(nm(m.cu))} — وحدة العقد`,{id:m.t.id,cls:'sm'})}</div></div>`}).join('')}
+  <p class="muted" style="font-size:13px">نقل العقد ينقل معه دفعاته وسندات قبضه، ويعيده إلى «لم يُتحقق في إيجار». أما عداد الكهرباء والمياه والصيانة فتبقى مع الوحدة نفسها.</p></div><div class="mf"><button type="button" class="btn" data-a="mclose">إغلاق</button></div>`,true)}
+async function fxKeep(tid){const m=uMis().find(x=>x.t.id===tid);if(!m)return fixUnits();
+  const w=D.units.find(u=>u.id===m.cu[0])?.waqfId||m.cs[0].c.waqfId;
+  await run(()=>put('tenants',tid,{waqfId:w,unitIds:m.cu}),`ضُبطت وحدة «${m.t.name}» على وحدة عقده`);setTimeout(fixUnits,400)}
+async function fxMove(tid){const m=uMis().find(x=>x.t.id===tid);if(!m)return fixUnits();
+  const pl=movePlan(tid,m.lk.w,m.lk.u);if(!pl)return fixUnits();
+  if(pl.err){await ask(pl.err,'رجوع',false);return fixUnits()}
+  if(!await ask(planText(pl),pl.O?'نعم، بدّل العقدين':'نعم، انقل العقد',false))return fixUnits();
+  await run(()=>applyMove(pl),pl.O?'تم تبديل العقدين بين الوحدتين':'تم نقل العقد إلى وحدته');setTimeout(fixUnits,400)}
 /* بعد حفظ العقد: تُضبط وحدة المستأجر على وحدات عقوده السارية */
 async function syncTenantLink(sv){
   const tid=sv.tenantId,t=D.tenants.find(x=>x.id===tid);if(!t)return;
@@ -2253,7 +2270,7 @@ const ACT={
   menu:()=>document.body.classList.toggle('navo'),mclose:closeModal,pclose:closePanel,
   pw:id=>openP('w',id),pu:id=>openP('u',id),pt:id=>openP('t',id),pc:id=>openP('c',id),
   tab:(id,a)=>{F[a.dataset.g]=a.dataset.k;forceView()},
-  fullRep:()=>fullReport(),
+  fullRep:()=>fullReport(),fixU:()=>fixUnits(),fxMove:id=>fxMove(id),fxKeep:id=>fxKeep(id),
   fbRe:()=>{try{window.WAQF_FB.reload()}catch(e){location.reload()}},
   fbPw:()=>{try{window.WAQF_FB.passwordDialog()}catch(e){}},
   fbOut:async()=>{if(!await ask('تسجيل الخروج من المنصة؟','خروج',false))return;try{await window.WAQF_FB.signOut()}catch(e){}location.reload()},
