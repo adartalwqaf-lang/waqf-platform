@@ -1,7 +1,8 @@
 /**
  * منصة إدارة الأوقاف — خدمة Google للجمعية
  * 1) حفظ سندات القبض والمرفقات في Google Drive برابط يُفتح على الويب.
- * 2) إرسال نسخة احتياطية كاملة إلى بريد الجمعية كل أسبوع، وحفظ نسخة منها في Drive.
+ * 2) إرسال نسخة احتياطية كاملة إلى بريد الجمعية كل أسبوع، وحفظ نسخة منها في Drive،
+ *    ومعها ملف Excel شامل لكل بيانات المنصة للاطلاع.
  * لا تعدّل شيئًا في هذا الملف.
  */
 var PROJECT = 'waqf-laith';
@@ -45,15 +46,289 @@ function weeklyBackup() {
   old.sort(function (a, b) { return b.getDateCreated() - a.getDateCreated(); });
   old.slice(KEEP_BACKUPS).forEach(function (x) { x.setTrashed(true); });
   var me = Session.getEffectiveUser().getEmail();
+  var files = [], rep = null;
+  try {
+    var prof = [];
+    try { prof = listCol_('profiles'); } catch (e) { }
+    rep = report_(data, cfg, at, prof);
+    files.push(xlsx_(rep.sheets, 'التقرير الشامل - منصة الأوقاف - ' + day + '.xlsx'));
+  } catch (err) {
+    Logger.log('تعذر إنشاء ملف Excel: ' + (err && err.stack || err));
+  }
+  files.push(blob);
   var body = 'السلام عليكم ورحمة الله وبركاته،\n\n' +
-    'مرفق النسخة الاحتياطية الأسبوعية لمنصة إدارة الأوقاف' + (cfg.org ? ' — ' + cfg.org : '') + '.\n\n' +
-    'تاريخ النسخة: ' + Utilities.formatDate(at, 'Asia/Riyadh', 'dd/MM/yyyy — HH:mm') + '\n' +
-    'محتواها: ' + counts.join('، ') + '\n\n' +
-    'للاستعادة عند الحاجة: افتح المنصة ← الإعدادات والصلاحيات ← النسخ الاحتياطي ← «استعادة من ملف»، واختر الملف المرفق.\n' +
+    'مرفق التقرير الأسبوعي والنسخة الاحتياطية لمنصة إدارة الأوقاف' + (cfg.org ? ' — ' + cfg.org : '') + '.\n\n' +
+    'تاريخ التقرير: ' + Utilities.formatDate(at, 'Asia/Riyadh', 'dd/MM/yyyy — HH:mm') + '\n\n' +
+    (rep ? 'ملخص الأسبوع:\n' + rep.lines.map(function (l) { return '• ' + l; }).join('\n') + '\n\n' : '') +
+    'المرفقات:\n' +
+    (rep ? '1) ملف Excel «التقرير الشامل»: كل بيانات المنصة للاطلاع والطباعة — الأوقاف، والوحدات مع عدادات الكهرباء والمياه، والمستأجرون، والعقود، وجدول الدفعات، وسندات القبض، والمصروفات، والصيانة، ومتابعات التحصيل.\n2) ' : 'تعذر هذا الأسبوع إنشاء ملف Excel، والنسخة الاحتياطية سليمة ومرفقة.\n') +
+    'ملف النسخة الاحتياطية (JSON): لا يُفتح للقراءة، ويُستخدم للاستعادة فقط عند الحاجة: افتح المنصة ← الإعدادات والصلاحيات ← النسخ الاحتياطي ← «استعادة من ملف»، واختر الملف.\n\n' +
+    'محتوى النسخة: ' + counts.join('، ') + '\n' +
     'وتُحفظ نسخة من كل أسبوع أيضًا في Google Drive في مجلد «' + FOLDER_BACKUPS + '».\n\n' +
     'رابط المنصة: ' + PLATFORM + '\n\n— رسالة آلية من منصة إدارة الأوقاف';
-  MailApp.sendEmail({ to: me, subject: 'النسخة الاحتياطية الأسبوعية — منصة إدارة الأوقاف — ' + day, body: body, attachments: [blob], name: 'منصة إدارة الأوقاف' });
+  MailApp.sendEmail({ to: me, subject: 'التقرير الأسبوعي والنسخة الاحتياطية — منصة إدارة الأوقاف — ' + day, body: body, attachments: files, name: 'منصة إدارة الأوقاف' });
 }
+
+/* ===== التقرير الشامل (نفس حسابات المنصة) ===== */
+var FREQ_ = { m: ['شهري', 1], q: ['ربع سنوي', 3], h: ['نصف سنوي', 6], y: ['سنوي', 12], o: ['دفعة واحدة', 0] };
+var CST_ = { active: 'نشط', future: 'لم يبدأ', ended: 'منتهي', term: 'مفسوخ' };
+var UST_ = { rented: 'مؤجرة', vacant: 'شاغرة', maint: 'تحت الصيانة', reserved: 'محجوزة' };
+var FUT_ = { call: 'اتصال هاتفي', visit: 'زيارة', msg: 'رسالة', promise: 'وعد بالسداد', notice: 'خطاب إنذار', note: 'ملاحظة' };
+var MST_ = { 'new': 'جديد', prog: 'قيد التنفيذ', done: 'منجز', cancel: 'ملغى' };
+var MPR_ = { n: 'عادي', u: 'عاجل' };
+var RDN_ = { renew: 'تجديد بنفس الإيجار', raise: 'تجديد بإيجار جديد', vacate: 'إخلاء الوحدة', pending: 'لم يُحسم' };
+var ISL_ = { paid: 'مسددة', late: 'متأخرة', soon: 'قريبة الاستحقاق', next: 'قادمة' };
+function r2_(n) { return Math.round((+n || 0) * 100) / 100; }
+function pad_(n) { return (n < 10 ? '0' : '') + n; }
+function ymd_(d) { return d.getFullYear() + '-' + pad_(d.getMonth() + 1) + '-' + pad_(d.getDate()); }
+function pd_(s) { var a = String(s).split('-').map(Number); return new Date(a[0], (a[1] || 1) - 1, a[2] || 1); }
+function addD_(s, n) { var d = pd_(s); d.setDate(d.getDate() + n); return ymd_(d); }
+function dd_(a, b) { return Math.round((pd_(b) - pd_(a)) / 864e5); }
+function isD_(s) { return /^\d{4}-\d{2}-\d{2}$/.test(s || ''); }
+function sum_(a, f) { return r2_(a.reduce(function (s, x) { return s + (+(typeof f === 'function' ? f(x) : x[f]) || 0); }, 0)); }
+function byAr_(f) { return function (a, b) { return String(f(a) || '').localeCompare(String(f(b) || ''), 'ar', { numeric: true }); }; }
+function dmy_(s) { return isD_(s) ? s.slice(8) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : ''; }
+function cU_(c) { return Array.isArray(c.unitIds) && c.unitIds.length ? c.unitIds : [c.unitId]; }
+
+function compute_(D, cfg, T) {
+  var g = +cfg.grace || 0, up = +cfg.up || 7;
+  var W = new Map(D.waqfs.map(function (x) { return [x.id, x]; })), U = new Map(D.units.map(function (x) { return [x.id, x]; })), TN = new Map(D.tenants.map(function (x) { return [x.id, x]; }));
+  var payBy = new Map();
+  D.payments.forEach(function (p) { if (!payBy.has(p.contractId)) payBy.set(p.contractId, []); payBy.get(p.contractId).push(p); });
+  var cmp = function (k) { return function (a, b) { return a[k] < b[k] ? -1 : a[k] > b[k] ? 1 : 0; }; };
+  var CS = new Map();
+  D.contracts.forEach(function (c) {
+    var eEnd = c.term || c.end;
+    var st = c.term && c.term < T ? 'term' : eEnd < T ? 'ended' : c.start > T ? 'future' : 'active';
+    var items = (c.schedule || []).filter(function (i) { return isD_(i.d) && (!c.term || i.d <= c.term); }).map(function (i) { return { d: i.d, a: r2_(i.a) }; }).sort(cmp('d'));
+    var pays = (payBy.get(c.id) || []).slice().sort(cmp('date'));
+    var paid = sum_(pays, 'amount'), L = paid, over = 0, rem = 0;
+    items.forEach(function (it) {
+      it.p = r2_(Math.min(it.a, Math.max(L, 0))); L = r2_(L - it.p); it.r = r2_(it.a - it.p);
+      var late = dd_(it.d, T);
+      if (it.r <= 0.004) { it.r = 0; it.s = 'paid'; }
+      else if (late > g) { it.s = 'late'; it.late = late; over += it.r; }
+      else { it.s = dd_(T, it.d) <= up ? 'soon' : 'next'; }
+      rem += it.r;
+    });
+    var ul = cU_(c).map(function (i) { return U.get(i); }).filter(Boolean), u0 = U.get(c.unitId) || ul[0];
+    var u = ul.length > 1 && u0 ? Object.assign({}, u0, { no: ul.map(function (x) { return x.no; }).join('، ') }) : u0;
+    CS.set(c.id, { c: c, t: TN.get(c.tenantId), u: u, w: W.get(u ? u.waqfId : c.waqfId), items: items, pays: pays, paid: paid, total: sum_(items, 'a'), over: r2_(over), rem: r2_(rem), st: st, eEnd: eEnd });
+  });
+  var byUnit = new Map();
+  CS.forEach(function (x) { cU_(x.c).forEach(function (i) { if (!byUnit.has(i)) byUnit.set(i, []); byUnit.get(i).push(x); }); });
+  var US = new Map();
+  D.units.forEach(function (u) {
+    var cs = (byUnit.get(u.id) || []).sort(function (a, b) { return a.c.start < b.c.start ? 1 : -1; });
+    var act = cs.filter(function (x) { return x.st === 'active'; })[0], fut = cs.filter(function (x) { return x.st === 'future'; })[0];
+    var st = act ? 'rented' : u.maint ? 'maint' : fut ? 'reserved' : 'vacant';
+    var ends = cs.filter(function (x) { return x.eEnd < T; }).map(function (x) { return x.eEnd; }).sort();
+    US.set(u.id, { u: u, w: W.get(u.waqfId), act: act, st: st, since: ends.length ? addD_(ends[ends.length - 1], 1) : '' });
+  });
+  var WS = new Map();
+  D.waqfs.forEach(function (w) { WS.set(w.id, { w: w, units: [], rented: 0, annual: 0, over: 0, rem: 0 }); });
+  US.forEach(function (us) {
+    var a = WS.get(us.u.waqfId); if (!a) return; a.units.push(us);
+    if (us.st === 'rented') { a.rented++; if (us.act.c.unitId === us.u.id || cU_(us.act.c).indexOf(us.act.c.unitId) < 0) a.annual += +us.act.c.rent || 0; }
+  });
+  CS.forEach(function (x) { var a = x.w && WS.get(x.w.id); if (a) { a.over = r2_(a.over + x.over); a.rem = r2_(a.rem + x.rem); } });
+  return { W: W, U: U, CS: CS, US: US, WS: WS, all: Array.from(CS.values()) };
+}
+
+function report_(data, cfg, at, prof) {
+  var D = {}; ['waqfs', 'units', 'tenants', 'contracts', 'payments', 'expenses', 'follows', 'maint', 'members', 'invites'].forEach(function (k) { D[k] = data[k] || []; });
+  var T = Utilities.formatDate(at, 'Asia/Riyadh', 'yyyy-MM-dd'), Y = T.slice(0, 4);
+  var X = compute_(D, cfg, T), all = X.all, us = Array.from(X.US.values());
+  var wName = function (id) { var w = X.W.get(id); return w ? w.name : ''; };
+  var who = function (id) {
+    if (!id) return '';
+    var m = D.members.filter(function (x) { return x.id === id; })[0]; if (m && m.owner) return cfg.ownerName || 'مدير النظام';
+    var iv = D.invites.filter(function (x) { return x.uid === id; })[0]; if (iv && iv.name) return iv.name;
+    var p = (prof || []).filter(function (x) { return x.id === id; })[0]; return p ? (p.name || p.email || '') : '';
+  };
+  var nm = function (v) { return v === '' || v == null ? '' : r2_(+v || 0); };
+  var S = [];
+  var sheet = function (name, title, cols, rows, foot) { S.push({ name: name, title: title, cols: cols, rows: rows, foot: foot || null }); };
+
+  var payW = new Map();
+  D.payments.filter(function (p) { return String(p.date).slice(0, 4) === Y; }).forEach(function (p) {
+    var x = X.CS.get(p.contractId), w = x && x.w && x.w.id; if (w) payW.set(w, r2_((payW.get(w) || 0) + (+p.amount || 0)));
+  });
+  var wsum = Array.from(X.WS.values()).sort(byAr_(function (a) { return a.w.name; })).map(function (a) {
+    return [a.w.name, a.w.type || '', a.w.city || '', a.units.length, a.rented, a.units.filter(function (u) { return u.st === 'vacant'; }).length, a.units.filter(function (u) { return u.st === 'maint'; }).length, nm(a.annual), nm(payW.get(a.w.id) || 0), nm(a.over), nm(a.rem)];
+  });
+  sheet('الملخص', 'ملخص الأوقاف', [['الوقف'], ['النوع'], ['المدينة'], ['الوحدات', 'i'], ['المؤجرة', 'i'], ['الشاغرة', 'i'], ['تحت الصيانة', 'i'], ['الإيجار السنوي للعقود السارية', 'n'], ['المحصّل في ' + Y, 'n'], ['المتأخرات', 'n'], ['المتبقي على العقود', 'n']], wsum, [3, 4, 5, 6, 7, 8, 9, 10]);
+
+  sheet('الأوقاف', 'بيانات الأوقاف', [['اسم الوقف'], ['النوع'], ['المدينة'], ['الحي / الموقع'], ['رقم الصك'], ['مصرف الوقف'], ['ناظر الوقف'], ['عدد الوحدات', 'i'], ['رابط الموقع'], ['ملاحظات']],
+    D.waqfs.slice().sort(byAr_(function (w) { return w.name; })).map(function (w) { var a = X.WS.get(w.id); return [w.name, w.type || '', w.city || '', w.district || '', w.deed || '', w.benef || '', w.nazir || '', a ? a.units.length : 0, w.map || '', w.notes || '']; }));
+
+  sheet('الوحدات', 'بيانات الوحدات والعدادات', [['الوقف'], ['الوحدة'], ['النوع'], ['المساحة (م²)', 'i'], ['عداد الكهرباء'], ['عداد المياه'], ['الحالة'], ['المستأجر الحالي'], ['رقم العقد'], ['الإيجار السنوي', 'n'], ['نهاية العقد', 'd'], ['شاغرة منذ', 'd'], ['ملاحظات']],
+    us.slice().sort(function (a, b) { return byAr_(function (x) { return x.w && x.w.name; })(a, b) || byAr_(function (x) { return x.u.no; })(a, b); }).map(function (u) {
+      var a = u.act; return [u.w ? u.w.name : '', u.u.no || '', u.u.type || '', nm(u.u.area), u.u.elec || '', u.u.water || '', UST_[u.st] || '', a && a.t ? a.t.name : '', a ? a.c.no || '' : '', a ? nm(a.c.rent) : '', a ? a.eEnd : '', u.st === 'vacant' && u.since ? u.since : '', u.u.notes || ''];
+    }));
+
+  var tAgg = new Map();
+  all.forEach(function (x) { var a = tAgg.get(x.c.tenantId) || { n: 0, act: 0, over: 0, rem: 0, paid: 0 }; a.n++; if (x.st === 'active') a.act++; a.over = r2_(a.over + x.over); a.rem = r2_(a.rem + x.rem); a.paid = r2_(a.paid + x.paid); tAgg.set(x.c.tenantId, a); });
+  var tPlace = function (t) {
+    var w = t.waqfId && X.W.get(t.waqfId);
+    if (w) return [w.name, (t.unitIds || []).filter(function (i) { var u = X.U.get(i); return u && u.waqfId === w.id; }).map(function (i) { return X.U.get(i).no; }).join('، ')];
+    var x = all.filter(function (y) { return y.c.tenantId === t.id; }).sort(function (a, b) { return a.c.start < b.c.start ? 1 : -1; })[0];
+    return x ? [x.w ? x.w.name : '', x.u ? x.u.no : ''] : ['', ''];
+  };
+  sheet('المستأجرون', 'بيانات المستأجرين', [['الاسم'], ['النوع'], ['رقم الهوية / السجل'], ['الجوال'], ['جوال إضافي'], ['الوقف · الوحدة'], ['عدد العقود', 'i'], ['العقود السارية', 'i'], ['المدفوع', 'n'], ['المتأخرات', 'n'], ['المتبقي', 'n'], ['ملاحظات']],
+    D.tenants.slice().sort(byAr_(function (t) { return t.name; })).map(function (t) {
+      var a = tAgg.get(t.id) || { n: 0, act: 0, over: 0, rem: 0, paid: 0 }, p = tPlace(t);
+      return [t.name, t.kind === 'o' ? 'منشأة' : 'فرد', t.idNo || '', t.phone || '', t.phone2 || '', p.filter(Boolean).join(' · '), a.n, a.act, a.paid, a.over, a.rem, t.notes || ''];
+    }), [8, 9, 10]);
+
+  var cs = all.slice().sort(function (a, b) { return byAr_(function (x) { return x.w && x.w.name; })(a, b) || byAr_(function (x) { return x.t && x.t.name; })(a, b); });
+  sheet('العقود', 'بيانات العقود', [['رقم العقد'], ['رقم عقد إيجار'], ['التحقق في إيجار'], ['المستأجر'], ['رقم الهوية'], ['الجوال'], ['الوقف'], ['الوحدة'], ['البداية', 'd'], ['النهاية', 'd'], ['أول استحقاق', 'd'], ['دورية السداد'], ['الإيجار السنوي', 'n'], ['قيمة العقد', 'n'], ['المدفوع', 'n'], ['المتأخرات', 'n'], ['المتبقي', 'n'], ['الحالة'], ['قرار التجديد'], ['ملاحظات']],
+    cs.map(function (x) {
+      var c = x.c, t = x.t || {};
+      return [c.no || '', c.ejar || '', c.ejV === 'ok' ? 'متحقق' : c.ejV ? 'اختلاف' : 'لم يُتحقق', t.name || '', t.idNo || '', t.phone || '', x.w ? x.w.name : '', x.u ? x.u.no : '', c.start, x.eEnd, isD_(c.due) ? c.due : '', (FREQ_[c.freq] || ['مخصص'])[0], nm(c.rent), nm(x.total), nm(x.paid), nm(x.over), nm(x.rem), CST_[x.st] || '', c.rdec ? (RDN_[c.rdec.d] || '') : '', c.notes || ''];
+    }), [13, 14, 15, 16]);
+
+  var inst = [];
+  cs.forEach(function (x) { x.items.forEach(function (it, k) { inst.push([x.c.no || '', x.t ? x.t.name : '', x.w ? x.w.name : '', x.u ? x.u.no : '', k + 1, it.d, nm(it.a), nm(it.p), nm(it.r), ISL_[it.s] || '', it.s === 'late' ? it.late : '']); }); });
+  sheet('جدول الدفعات', 'جدول استحقاقات العقود', [['رقم العقد'], ['المستأجر'], ['الوقف'], ['الوحدة'], ['رقم الدفعة', 'i'], ['تاريخ الاستحقاق', 'd'], ['المبلغ', 'n'], ['المسدد منها', 'n'], ['المتبقي منها', 'n'], ['الحالة'], ['أيام التأخير', 'i']], inst, [6, 7, 8]);
+
+  sheet('سندات القبض', 'سندات القبض (الدفعات المستلمة)', [['رقم السند'], ['التاريخ', 'd'], ['المستأجر'], ['رقم العقد'], ['الوقف'], ['الوحدة'], ['المبلغ', 'n'], ['طريقة الدفع'], ['ملاحظات'], ['سجّلها']],
+    D.payments.slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; }).map(function (p) {
+      var x = X.CS.get(p.contractId);
+      return [p.receipt || '', p.date, x && x.t ? x.t.name : '', x ? x.c.no || '' : '', x && x.w ? x.w.name : '', x && x.u ? x.u.no : '', nm(p.amount), p.method || '', p.note || '', who(p.by)];
+    }), [6]);
+
+  var MT = new Map(D.maint.map(function (m) { return [m.id, m]; }));
+  sheet('المصروفات', 'المصروفات', [['التاريخ', 'd'], ['الوقف'], ['البند'], ['المبلغ', 'n'], ['الوصف'], ['رقم الفاتورة / المرجع'], ['بلاغ الصيانة']],
+    D.expenses.slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; }).map(function (e) { var m = MT.get(e.maintId); return [e.date, wName(e.waqfId), e.category || '', nm(e.amount), e.desc || '', e.ref || '', m ? m.title || '' : '']; }), [3]);
+
+  var mCost = function (m) { return sum_(D.expenses.filter(function (e) { return e.maintId === m.id; }), 'amount'); };
+  sheet('الصيانة', 'بلاغات الصيانة', [['تاريخ البلاغ', 'd'], ['الوقف'], ['الوحدة'], ['البلاغ'], ['الأولوية'], ['الحالة'], ['المنفذ'], ['التكلفة التقديرية', 'n'], ['التكلفة الفعلية', 'n'], ['تاريخ الإنجاز', 'd'], ['التفاصيل']],
+    D.maint.slice().sort(function (a, b) { return (a.opened || '') < (b.opened || '') ? 1 : -1; }).map(function (m) {
+      var u = m.unitId && X.U.get(m.unitId);
+      return [m.opened || '', wName(m.waqfId), m.unitId ? (u ? u.no || '' : '') : 'الوقف كاملًا', m.title || '', MPR_[m.pri] || '', MST_[m.status] || '', m.vendor || '', nm(m.est), nm(mCost(m)), m.closed || '', m.desc || ''];
+    }), [7, 8]);
+
+  var prSt = function (f, x) {
+    if (!f || f.type !== 'promise' || !x) return '';
+    var paid = x.pays.filter(function (p) { return p.date >= f.date; }).reduce(function (s, p) { return s + (+p.amount || 0); }, 0);
+    if (paid >= (+f.pAmt || 0) - 0.009) return 'وُفي به'; if (f.pDate < T) return 'لم يُوفَ به'; if (f.pDate === T) return 'موعده اليوم'; return 'موعده ' + dmy_(f.pDate);
+  };
+  sheet('متابعات التحصيل', 'متابعات التحصيل', [['التاريخ', 'd'], ['المستأجر'], ['رقم العقد'], ['نوع المتابعة'], ['المبلغ الموعود', 'n'], ['موعد السداد', 'd'], ['حالة الوعد'], ['التفاصيل'], ['سجّلها']],
+    D.follows.slice().sort(function (a, b) { return (a.date || '') < (b.date || '') ? 1 : -1; }).map(function (f) {
+      var x = X.CS.get(f.contractId), pr = f.type === 'promise';
+      return [f.date || '', x && x.t ? x.t.name : '', x ? x.c.no || '' : '', FUT_[f.type] || f.type || '', pr ? nm(f.pAmt) : '', pr ? f.pDate || '' : '', prSt(f, x), f.note || '', who(f.by)];
+    }));
+
+  var wk = addD_(T, -7), money = function (n) { var p = r2_(n).toFixed(2).split('.'); return p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (p[1] === '00' ? '' : '.' + p[1]) + ' ر.س'; };
+  var act = all.filter(function (x) { return x.st === 'active'; }), late = all.filter(function (x) { return x.over > 0; });
+  var cnt = function (k) { return us.filter(function (u) { return u.st === k; }).length; };
+  var exp = act.filter(function (x) { var d = dd_(T, x.eEnd); return d >= 0 && d <= (+cfg.exp || 90); }).length;
+  var lines = [
+    'الأوقاف: ' + D.waqfs.length + ' · الوحدات: ' + us.length + ' (المؤجرة ' + cnt('rented') + '، الشاغرة ' + cnt('vacant') + '، تحت الصيانة ' + cnt('maint') + ')',
+    'العقود السارية: ' + act.length + (exp ? ' · تنتهي خلال ' + (+cfg.exp || 90) + ' يومًا: ' + exp : ''),
+    'المتأخرات حتى اليوم: ' + money(sum_(all, 'over')) + (late.length ? ' على ' + (late.length === 1 ? 'عقد واحد' : late.length === 2 ? 'عقدين' : late.length + (late.length <= 10 ? ' عقود' : ' عقدًا')) : ''),
+    'المحصّل خلال آخر 7 أيام: ' + money(sum_(D.payments.filter(function (p) { return p.date > wk && p.date <= T; }), 'amount')),
+    'المحصّل منذ بداية ' + Y + ': ' + money(sum_(D.payments.filter(function (p) { return String(p.date).slice(0, 4) === Y; }), 'amount')),
+    'بلاغات الصيانة المفتوحة: ' + D.maint.filter(function (m) { return m.status === 'new' || m.status === 'prog'; }).length
+  ];
+  var sub = [cfg.org || '', 'منصة إدارة الأوقاف' + (cfg.license ? ' · ترخيص رقم ' + cfg.license : ''), 'بتاريخ ' + dmy_(T)].filter(Boolean).join(' · ');
+  S.forEach(function (x) { x.sub = sub; });
+  return { sheets: S, lines: lines };
+}
+
+/* ===== كتابة ملف Excel (بدون أي خدمة إضافية) ===== */
+function xe_(v) { return String(v == null ? '' : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function colL_(n) { var s = ''; n++; while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
+function serial_(s) { var a = s.split('-').map(Number); return (Date.UTC(a[0], a[1] - 1, a[2]) - Date.UTC(1899, 11, 30)) / 864e5; }
+function xmlBlob_(name, xml) { return Utilities.newBlob('', 'application/xml', name).setDataFromString('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' + xml, 'UTF-8'); }
+function xlsx_(sheets, fileName) {
+  var NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', RNS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  // الأنماط: 0 عادي، 1 عنوان، 2 سطر فرعي، 3 رأس الجدول، 4-7 خلايا (نص/مبلغ/عدد/تاريخ)، 8-11 نفسها مظللة، 12-15 سطر الإجمالي
+  var styles = '<styleSheet xmlns="' + NS + '"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts>' +
+    '<fonts count="6"><font><sz val="11"/><color rgb="FF1D2B2A"/><name val="Arial"/></font><font><b/><sz val="15"/><color rgb="FF0D6B68"/><name val="Arial"/></font><font><sz val="10"/><color rgb="FF6F807F"/><name val="Arial"/></font>' +
+    '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><sz val="11"/><color rgb="FF1D2B2A"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FF8A5A14"/><name val="Arial"/></font></fonts>' +
+    '<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0D6B68"/><bgColor indexed="64"/></patternFill></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFF3F8F8"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFBF3E6"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+    '<borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFE1EBEA"/></bottom><diagonal/></border><border><left/><right/><top style="medium"><color rgb="FFD99B4C"/></top><bottom/><diagonal/></border></borders>' +
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="16">' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+    '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right" vertical="center" readingOrder="2"/></xf>' +
+    '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right" vertical="center" readingOrder="2"/></xf>' +
+    '<xf numFmtId="0" fontId="3" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1" readingOrder="2"/></xf>';
+  [0, 3].forEach(function (fill) {
+    styles += '<xf numFmtId="0" fontId="4" fillId="' + fill + '" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" wrapText="1" readingOrder="2"/></xf>' +
+      '<xf numFmtId="4" fontId="4" fillId="' + fill + '" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+      '<xf numFmtId="3" fontId="4" fillId="' + fill + '" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+      '<xf numFmtId="164" fontId="4" fillId="' + fill + '" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>';
+  });
+  styles += '<xf numFmtId="0" fontId="5" fillId="4" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" readingOrder="2"/></xf>' +
+    '<xf numFmtId="4" fontId="5" fillId="4" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+    '<xf numFmtId="3" fontId="5" fillId="4" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="5" fillId="4" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>' +
+    '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  var KI = { t: 0, n: 1, i: 2, d: 3 };
+  var blobs = [], wbSheets = '', wbRels = '', ctypes = '', names = '', used = {};
+  sheets.forEach(function (S, si) {
+    var n = S.cols.length, last = colL_(n - 1), rows = '', r = 1, widths = S.cols.map(function (c) { return Math.max(8, Math.min(40, c[0].length * 1.15 + 3)); });
+    var cell = function (ci, rr, v, k, st) {
+      var ref = colL_(ci) + rr;
+      if (v === '' || v == null) return '<c r="' + ref + '" s="' + st + '"/>';
+      if ((k === 'n' || k === 'i') && typeof v === 'number' && isFinite(v)) return '<c r="' + ref + '" s="' + st + '"><v>' + v + '</v></c>';
+      if (k === 'd' && isD_(v)) return '<c r="' + ref + '" s="' + st + '"><v>' + serial_(v) + '</v></c>';
+      return '<c r="' + ref + '" s="' + st + '" t="inlineStr"><is><t xml:space="preserve">' + xe_(v) + '</t></is></c>';
+    };
+    rows += '<row r="1" ht="26" customHeight="1">' + cell(0, 1, S.title, 't', 1) + '</row>';
+    rows += '<row r="2" ht="18" customHeight="1">' + cell(0, 2, S.sub, 't', 2) + '</row>';
+    rows += '<row r="3" ht="34" customHeight="1">' + S.cols.map(function (c, i) { return cell(i, 3, c[0], 't', 3); }).join('') + '</row>';
+    r = 4;
+    var data = S.rows.length ? S.rows : [['لا توجد بيانات مسجلة']];
+    data.forEach(function (row, k) {
+      var base = k % 2 ? 8 : 4;
+      rows += '<row r="' + r + '">' + S.cols.map(function (c, i) {
+        var kind = c[1] || 't', v = row[i];
+        var L = kind === 'n' && v !== '' ? 14 : kind === 'd' ? 11 : String(v == null ? '' : v).length;
+        if (L * 1.1 + 3 > widths[i]) widths[i] = Math.min(45, L * 1.1 + 3);
+        return cell(i, r, S.rows.length ? v : (i ? '' : v), kind, base + KI[kind]);
+      }).join('') + '</row>';
+      r++;
+    });
+    var lastData = r - 1;
+    if (S.foot && S.rows.length) {
+      rows += '<row r="' + r + '" ht="22" customHeight="1">' + S.cols.map(function (c, i) {
+        if (!i) return cell(0, r, 'الإجمالي', 't', 12);
+        if (S.foot.indexOf(i) >= 0) return cell(i, r, r2_(S.rows.reduce(function (s, row) { return s + (+row[i] || 0); }, 0)), c[1] || 'n', c[1] === 'i' ? 14 : 13);
+        return cell(i, r, '', 't', 15);
+      }).join('') + '</row>';
+      r++;
+    }
+    var nmS = S.name.replace(/[\\\/?*\[\]:]/g, ' ').slice(0, 31), base = nmS, j = 2;
+    while (used[nmS]) nmS = base.slice(0, 28) + ' ' + (j++);
+    used[nmS] = 1;
+    var sheetXml = '<worksheet xmlns="' + NS + '" xmlns:r="' + RNS + '"><sheetPr><tabColor rgb="FF0D6B68"/><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:' + last + (r - 1) + '"/>' +
+      '<sheetViews><sheetView rightToLeft="1"' + (si ? '' : ' tabSelected="1"') + ' workbookViewId="0"><pane ySplit="3" topLeftCell="A4" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A4" sqref="A4"/></sheetView></sheetViews>' +
+      '<sheetFormatPr defaultRowHeight="20" customHeight="1"/><cols>' + widths.map(function (w, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w.toFixed(1) + '" customWidth="1"/>'; }).join('') + '</cols>' +
+      '<sheetData>' + rows + '</sheetData><autoFilter ref="A3:' + last + lastData + '"/>' +
+      '<mergeCells count="2"><mergeCell ref="A1:' + last + '1"/><mergeCell ref="A2:' + last + '2"/></mergeCells>' +
+      '<printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>';
+    blobs.push(xmlBlob_('xl/worksheets/sheet' + (si + 1) + '.xml', sheetXml));
+    wbSheets += '<sheet name="' + xe_(nmS) + '" sheetId="' + (si + 1) + '" r:id="rId' + (si + 1) + '"/>';
+    wbRels += '<Relationship Id="rId' + (si + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (si + 1) + '.xml"/>';
+    ctypes += '<Override PartName="/xl/worksheets/sheet' + (si + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+    names += '<definedName name="_xlnm._FilterDatabase" localSheetId="' + si + '" hidden="1">' + xe_("'" + nmS.replace(/'/g, "''") + "'") + '!$A$3:$' + last + '$' + lastData + '</definedName>';
+  });
+  var k = sheets.length;
+  blobs.push(xmlBlob_('xl/workbook.xml', '<workbook xmlns="' + NS + '" xmlns:r="' + RNS + '"><workbookPr/><bookViews><workbookView xWindow="0" yWindow="0" windowWidth="28800" windowHeight="15000" activeTab="0"/></bookViews><sheets>' + wbSheets + '</sheets><definedNames>' + names + '</definedNames><calcPr calcId="191029"/></workbook>'));
+  blobs.push(xmlBlob_('xl/_rels/workbook.xml.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + wbRels + '<Relationship Id="rId' + (k + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'));
+  blobs.push(xmlBlob_('xl/styles.xml', styles));
+  blobs.push(xmlBlob_('_rels/.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'));
+  blobs.push(xmlBlob_('[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
+    '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + ctypes + '</Types>'));
+  return Utilities.zip(blobs, fileName).setContentType('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+}
+
+/* ===== تجربة يدوية: اختر testReport ثم «تشغيل» لتصلك رسالة التقرير الآن ===== */
+function testReport() { weeklyBackup(); }
 
 /* ===== استقبال الملفات من المنصة ===== */
 function doPost(e) {
