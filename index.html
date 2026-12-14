@@ -292,8 +292,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--pri);outline:2px soli
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.WAQF_VER="3b26772fc593"</script>
-<script src="fb.js?v=3b26772fc593"></script>
+<script>window.WAQF_VER="4d7368b7533f"</script>
+<script src="fb.js?v=4d7368b7533f"></script>
 <script>
 {
 const FB=!!window.WAQF_FB;
@@ -399,7 +399,7 @@ const btn=(a,l,o={})=>`<button type="button" class="btn ${o.cls||''}${o.w?' '+(o
 const METHODS=['منصة إيجار','تحويل بنكي على حساب الجمعية'];
 const WTYPES=['عمارة سكنية','مبنى تجاري','مبنى تعليمي','محلات تجارية','فيلا','أرض','استراحة','مستودعات','أخرى'];
 const UTYPES=['شقة','محل','مكتب','مستودع','فيلا','غرفة','مبنى كامل','مبنى تعليمي','مبنى تجاري','أرض','استراحة','أخرى'];
-const ECATS=['صيانة','كهرباء ومياه','نظافة','رسوم حكومية','تأمين','عمولة ووساطة','أخرى'];
+const ECATS=['صيانة','كهرباء ومياه','نظافة','رواتب وأجور','رسوم حكومية','تأمين','عمولة ووساطة','أخرى'];
 const CST={active:['نشط','g'],future:['لم يبدأ',''],ended:['منتهي','m'],term:['مفسوخ','m']};
 const UST={rented:['مؤجرة','g'],vacant:['شاغرة','a'],maint:['تحت الصيانة','m'],reserved:['محجوزة','']};
 const IST={paid:['مدفوعة','g'],late:['متأخرة','r'],soon:['مستحقة قريبًا','a'],next:['قادمة','m']};
@@ -552,6 +552,7 @@ function render(){
   renderTop();renderNav();renderBan();renderView();
   if(P)renderPanel();
   try{bkAuto()}catch(e){}
+  setTimeout(()=>{try{recurRun()}catch(e){}},0);
 }
 function renderTop(){
   const logo=logoOk(CFG.logo)?`<img src="${esc(CFG.logo)}" alt="">`:`<img src="${esc(brandURL('mark.png'))}" alt="">`;
@@ -733,10 +734,10 @@ VR.contracts=()=>{
 VR.payments=()=>{
   const inR=d=>isD(d)&&(!F.pf||d>=F.pf)&&(!F.pt||d<=F.pt);
   const flt=`<div class="tb"><label class="muted" for="pf">من</label><input id="pf" type="date" data-f="pf" value="${esc(F.pf)}"><label class="muted" for="pt">إلى</label><input id="pt" type="date" data-f="pt" value="${esc(F.pt)}"><select data-f="pw">${opts(wOpts(),F.pw,'كل الأوقاف')}</select>${F.ptab==='p'?`<input id="q_p" class="grow" type="search" data-f="pq" value="${esc(F.pq)}" placeholder="بحث بالمستأجر أو رقم السند…">`:''}</div>`;
-  const head=`<div class="vh"><div><h1>التحصيل والمصروفات</h1><p class="sub">سندات القبض المسجلة والمصروفات على الأوقاف</p></div><div class="acts">${F.ptab==='p'?btn('pay','تسجيل دفعة مستلمة',{cls:'pri',icon:'plus',w:'wp'}):btn('addE','تسجيل مصروف',{cls:'pri',icon:'plus',w:1})}</div></div>`+tabs('ptab',[['p','سندات القبض'],['e','المصروفات']]);
+  const head=`<div class="vh"><div><h1>التحصيل والمصروفات</h1><p class="sub">سندات القبض المسجلة والمصروفات على الأوقاف</p></div><div class="acts">${F.ptab==='p'?btn('pay','تسجيل دفعة مستلمة',{cls:'pri',icon:'plus',w:'wp'}):`${btn('recList','المصروفات الثابتة'+(recs().length?` (${recs().filter(r=>!SCOPE||SCOPE.has(r.waqfId)).length})`:''),{icon:'renew'})}${btn('addE','تسجيل مصروف',{cls:'pri',icon:'plus',w:1})}`}</div></div>`+tabs('ptab',[['p','سندات القبض'],['e','المصروفات']]);
   if(F.ptab==='e'){
     const list=D.expenses.filter(e=>inR(e.date)&&(!F.pw||e.waqfId===F.pw)).sort((a,b)=>a.date<b.date?1:-1);
-    return head+flt+`<div class="card" style="padding:6px 12px"><div class="tw"><table class="stack"><thead><tr><th>التاريخ</th><th>الوقف</th><th>البند</th><th>الوصف</th><th class="n">المبلغ</th></tr></thead><tbody>${list.map(e=>`<tr class="cl" data-a="editE" data-id="${esc(e.id)}"><td>${fd(e.date)}</td><td>${esc(X.W.get(e.waqfId)?.name||'—')}</td><td>${esc(e.category||'')}</td><td>${esc(e.desc||'')}${e.ref?`<small>فاتورة ${esc(e.ref)}</small>`:''}</td><td class="n">${money(e.amount)}</td></tr>`).join('')||`<tr><td colspan="5" class="empty">لا توجد مصروفات في هذه الفترة</td></tr>`}</tbody>${list.length?`<tfoot><tr><td colspan="4">الإجمالي (${list.length})</td><td class="n">${money(sum(list,'amount'))}</td></tr></tfoot>`:''}</table></div></div>`;
+    return head+flt+`<div class="card" style="padding:6px 12px"><div class="tw"><table class="stack"><thead><tr><th>التاريخ</th><th>الوقف</th><th>البند</th><th>الوصف</th><th class="n">المبلغ</th></tr></thead><tbody>${list.map(e=>`<tr class="cl" data-a="editE" data-id="${esc(e.id)}"><td>${fd(e.date)}</td><td>${esc(X.W.get(e.waqfId)?.name||'—')}</td><td>${esc(e.category||'')}${e.rx?' '+chip('ثابت','y'):''}</td><td>${esc(e.desc||'')}${e.ref?`<small>فاتورة ${esc(e.ref)}</small>`:''}</td><td class="n">${money(e.amount)}</td></tr>`).join('')||`<tr><td colspan="5" class="empty">لا توجد مصروفات في هذه الفترة</td></tr>`}</tbody>${list.length?`<tfoot><tr><td colspan="4">الإجمالي (${list.length})</td><td class="n">${money(sum(list,'amount'))}</td></tr></tfoot>`:''}</table></div></div>`;
   }
   const q=F.pq.trim();
   const list=D.payments.filter(p=>{const x=X.CS.get(p.contractId);return inR(p.date)&&(!F.pw||(x?.w?.id||p.waqfId)===F.pw)&&(!q||[p.receipt,x?.t?.name,x?.c.no,x?.u?.no].join(' ').includes(latin(q)))}).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(+b.receipt||0)-(+a.receipt||0));
@@ -1912,6 +1913,52 @@ function payForm(cid,pid){
 }
 async function delPay(id){const p=D.payments.find(x=>x.id===id);if(!p)return;
   const why=await askWhy('حذف سند القبض',`سند القبض رقم ${p.receipt||''} بمبلغ ${money(p.amount)} ر.س. سيُعاد احتساب المتأخرات بعد الحذف.`);if(why)run(()=>del('payments',id,{reason:why}),'تم حذف السند')}
+
+/* ---------- المصروفات الثابتة: تُسجَّل تلقائيًا في مواعيدها ---------- */
+const REV={1:'كل شهر',3:'كل 3 أشهر',6:'كل 6 أشهر',12:'كل سنة'};
+const recs=()=>Array.isArray(CFG.recur)?CFG.recur:[];
+function recOcc(r,f){if(!isD(r.first))return;const k=+r.every||1;for(let i=0;i<600;i++){const d=addM(r.first,i*k);if(r.end&&d>r.end)return;if(f(d)===false)return}}
+const recDue=r=>{const o=[];recOcc(r,d=>{if(d>T)return false;if(!r.last||d>r.last)o.push(d)});return o};
+const recNext=r=>{let n='';recOcc(r,d=>{if(d>T&&(!r.last||d>r.last)){n=d;return false}});return n};
+const recPast=r=>{let n='';recOcc(r,d=>{if(d>T)return false;n=d});return n};
+async function cfgWrite(patch){const body=clean({...CFG,...patch});if(mode==='local'){setCfg(body);sched();return}if(!canW)throw{code:'ro'};await retry(()=>db.doc('config/main').set(body));setCfg(body);sched()}
+let recBusy=false,recSig='';
+async function recurRun(){
+  if(recBusy||mode==='wait'||loading()||!canW||!can('edit'))return;
+  const L=recs().filter(r=>r.on!==false&&D.waqfs.some(w=>w.id===r.waqfId));
+  const sig=T+'|'+JSON.stringify(L.map(r=>[r.id,r.last,r.first,r.every,r.end]));if(sig===recSig)return;recSig=sig;
+  const jobs=L.map(r=>({r,ds:recDue(r)})).filter(j=>j.ds.length);if(!jobs.length)return;
+  recBusy=true;let n=0;
+  try{const ex=new Set(ALL('expenses').map(e=>e.id));
+    for(const{r,ds}of jobs)for(const d of ds){const id=`rx_${r.id}_${d}`;if(ex.has(id))continue;await put('expenses',id,{date:d,waqfId:r.waqfId,category:r.category,amount:+r.amount||0,desc:r.desc||'',ref:'',rx:r.id},{lab:'مصروف ثابت سُجّل تلقائيًا'});n++}
+    const last=new Map(jobs.map(j=>[j.r.id,j.ds[j.ds.length-1]]));
+    await cfgWrite({recur:recs().map(r=>last.has(r.id)?{...r,last:last.get(r.id)}:r)});
+    if(n)toast(n===1?'سُجّل مصروف ثابت في موعده تلقائيًا':`سُجّلت ${n} مصروفات ثابتة في مواعيدها تلقائيًا`)}
+  catch(e){}finally{recBusy=false}
+}
+function recurList(){
+  const L=recs().filter(r=>!SCOPE||SCOPE.has(r.waqfId)).sort((a,b)=>byAr(r=>wName(r.waqfId))(a,b)||byAr(r=>r.desc)(a,b)),adm=can('adm');
+  modal(`${mh('المصروفات الثابتة')}<div class="mb"><p class="muted" style="margin-top:0">مصروفات تتكرر بمبلغ ثابت، مثل راتب الحارس أو النظافة أو عقد صيانة المصاعد. تُسجَّل تلقائيًا في «المصروفات» في موعدها، ويمكن تعديل أي مصروف منها أو حذفه بعد تسجيله دون أن يتأثر غيره.</p>
+  ${adm?`<div class="acts" style="margin-bottom:12px">${btn('recAdd','إضافة مصروف ثابت',{cls:'pri',icon:'plus'})}</div>`:''}
+  ${L.length?`<div class="tw"><table class="stack"><thead><tr><th>المصروف</th><th>الوقف</th><th class="n">المبلغ</th><th>التكرار</th><th>الموعد القادم</th>${adm?'<th></th>':''}</tr></thead><tbody>${L.map(r=>{const nx=recNext(r),off=r.on===false;
+    return`<tr><td><b>${esc(r.desc||r.category)}</b><small>${esc(r.category)}${r.end?' · حتى '+dmy(r.end):''}</small></td><td>${esc(wName(r.waqfId)||'—')}</td><td class="n">${money(r.amount)}</td><td>${REV[r.every]||'كل شهر'}</td><td>${off?chip('موقوف','r'):nx?fd(nx):chip('انتهى')}</td>${adm?`<td><div class="acts wr">${btn('recEdit','تعديل',{id:r.id,cls:'sm'})}${btn('recTog',off?'تفعيل':'إيقاف',{id:r.id,cls:'sm'})}${btn('recDel','حذف',{id:r.id,cls:'sm dng'})}</div></td>`:''}</tr>`}).join('')}</tbody></table></div>`:`<p class="muted">لا توجد مصروفات ثابتة بعد.${adm?' اضغط «إضافة مصروف ثابت» لإضافة أول مصروف.':''}</p>`}
+  ${adm?'':'<p class="muted" style="font-size:13px">إضافة المصروفات الثابتة وتعديلها لمدير النظام.</p>'}</div><div class="mf"><button type="button" class="btn" data-a="mclose">إغلاق</button></div>`,true)}
+function recForm(id){
+  if(!can('adm'))return toast(errMsg({code:'perm'}));if(!D.waqfs.length)return toast('أضف وقفًا أولًا');
+  const r=id?recs().find(x=>x.id===id):{waqfId:F.pw||'',category:'رواتب وأجور',every:1,first:T.slice(0,8)+'01'};if(!r)return recurList();
+  formModal(id?'تعديل المصروف الثابت':'إضافة مصروف ثابت',[{k:'desc',l:'اسم المصروف',req:1,full:1,ph:'مثال: راتب الحارس'},{k:'waqfId',l:'الوقف',t:'select',req:1,opts:wOpts()},{k:'category',l:'البند',t:'select',keep:1,empty:false,opts:ECATS.map(x=>[x,x])},{k:'amount',l:'المبلغ (ر.س)',t:'num',req:1},
+    {k:'every',l:'يتكرر',t:'select',keep:1,empty:false,opts:[['1','كل شهر'],['3','كل 3 أشهر'],['6','كل 6 أشهر'],['12','كل سنة']]},
+    {k:'first',l:'تاريخ أول مصروف',t:'date',req:1,hint:id?'تعديل المبلغ أو التاريخ يسري على المواعيد القادمة فقط':'يُسجَّل في اليوم نفسه من كل شهر. إن اخترت تاريخًا ماضيًا تُسجَّل الأشهر الماضية أيضًا'},
+    {k:'end',l:'ينتهي في (اختياري)',t:'date',hint:'اتركه فارغًا ليستمر حتى توقفه'}],{...r,every:String(r.every||1)},async v=>{
+    if(!(v.amount>0))return'أدخل مبلغًا صحيحًا';if(v.end&&v.end<v.first)return'تاريخ الانتهاء قبل تاريخ أول مصروف';
+    const nr={...(id?r:{id:'r'+Math.random().toString(36).slice(2,9),on:true,last:''}),desc:v.desc,waqfId:v.waqfId,category:v.category,amount:+v.amount,every:+v.every||1,first:v.first,end:v.end||''};
+    const pend=nr.on!==false?recDue(nr).length:0;await saveCfg({recur:id?recs().map(x=>x.id===id?nr:x):[...recs(),nr]});recSig='';
+    toast(pend?`تم الحفظ، ويُسجَّل الآن ${pend===1?'مصروف واحد حلّ موعده':pend===2?'مصروفان حلّ موعدهما':pend+(pend<=10?' مصروفات حلّت مواعيدها':' مصروفًا حلّت مواعيدها')}`:id?'تم حفظ المصروف الثابت':'تمت إضافة المصروف الثابت');setTimeout(recurList,350)})}
+async function recTog(id){const r=recs().find(x=>x.id===id);if(!r)return;const on=r.on===false;
+  await run(()=>saveCfg({recur:recs().map(x=>x.id===id?{...x,on,last:on?(recPast(x)>(x.last||'')?recPast(x):x.last||''):x.last||''}:x)}),on?'تم التفعيل، ويُستأنف من الموعد القادم':'تم الإيقاف — لن يُسجَّل حتى تعيد تفعيله');recSig='';setTimeout(recurList,300)}
+async function recDel(id){const r=recs().find(x=>x.id===id);if(!r)return;
+  if(!await ask(`حذف المصروف الثابت «${r.desc||r.category}»؟ لن يُسجَّل بعد الآن، والمصروفات التي سُجّلت منه سابقًا تبقى كما هي.`,'حذف'))return recurList();
+  await run(()=>saveCfg({recur:recs().filter(x=>x.id!==id)}),'تم حذف المصروف الثابت');setTimeout(recurList,300)}
 function expForm(id,pre={}){
   const e=id?D.expenses.find(x=>x.id===id):{date:T,category:'صيانة',waqfId:F.pw||'',...pre};
   if(!D.waqfs.length)return toast('أضف وقفًا أولًا');
@@ -2293,7 +2340,7 @@ const ACT={
   menu:()=>document.body.classList.toggle('navo'),mclose:closeModal,pclose:closePanel,
   pw:id=>openP('w',id),pu:id=>openP('u',id),pt:id=>openP('t',id),pc:id=>openP('c',id),
   tab:(id,a)=>{F[a.dataset.g]=a.dataset.k;forceView()},
-  fullRep:()=>fullReport(),fixU:()=>fixUnits(),fxMove:id=>fxMove(id),fxKeep:id=>fxKeep(id),
+  fullRep:()=>fullReport(),recList:()=>recurList(),recAdd:()=>recForm(),recEdit:id=>recForm(id),recTog:id=>recTog(id),recDel:id=>recDel(id),fixU:()=>fixUnits(),fxMove:id=>fxMove(id),fxKeep:id=>fxKeep(id),
   fbRe:()=>{try{window.WAQF_FB.reload()}catch(e){location.reload()}},
   fbPw:()=>{try{window.WAQF_FB.passwordDialog()}catch(e){}},
   fbOut:async()=>{if(!await ask('تسجيل الخروج من المنصة؟','خروج',false))return;try{await window.WAQF_FB.signOut()}catch(e){}location.reload()},
