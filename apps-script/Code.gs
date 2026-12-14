@@ -113,7 +113,7 @@ function compute_(D, cfg, T) {
     });
     var ul = cU_(c).map(function (i) { return U.get(i); }).filter(Boolean), u0 = U.get(c.unitId) || ul[0];
     var u = ul.length > 1 && u0 ? Object.assign({}, u0, { no: ul.map(function (x) { return x.no; }).join('، ') }) : u0;
-    CS.set(c.id, { c: c, t: TN.get(c.tenantId), u: u, w: W.get(u ? u.waqfId : c.waqfId), items: items, pays: pays, paid: paid, total: sum_(items, 'a'), over: r2_(over), rem: r2_(rem), st: st, eEnd: eEnd });
+    CS.set(c.id, { c: c, t: TN.get(c.tenantId), u: u, ul: ul, w: W.get(u ? u.waqfId : c.waqfId), items: items, pays: pays, paid: paid, total: sum_(items, 'a'), over: r2_(over), rem: r2_(rem), st: st, eEnd: eEnd });
   });
   var byUnit = new Map();
   CS.forEach(function (x) { cU_(x.c).forEach(function (i) { if (!byUnit.has(i)) byUnit.set(i, []); byUnit.get(i).push(x); }); });
@@ -170,6 +170,11 @@ function report_(data, cfg, at, prof) {
   var tAgg = new Map();
   all.forEach(function (x) { var a = tAgg.get(x.c.tenantId) || { n: 0, act: 0, over: 0, rem: 0, paid: 0 }; a.n++; if (x.st === 'active') a.act++; a.over = r2_(a.over + x.over); a.rem = r2_(a.rem + x.rem); a.paid = r2_(a.paid + x.paid); tAgg.set(x.c.tenantId, a); });
   var tPlace = function (t) {
+    var cur = all.filter(function (y) { return y.c.tenantId === t.id && (y.st === 'active' || y.st === 'future'); });
+    if (cur.length) {
+      var uq = function (a) { return a.filter(function (v, i) { return v && a.indexOf(v) === i; }); };
+      return [uq(cur.map(function (y) { return y.w ? y.w.name : ''; })).join('، '), uq([].concat.apply([], cur.map(function (y) { return y.ul.map(function (u) { return u.no; }); }))).join('، ')];
+    }
     var w = t.waqfId && X.W.get(t.waqfId);
     if (w) return [w.name, (t.unitIds || []).filter(function (i) { var u = X.U.get(i); return u && u.waqfId === w.id; }).map(function (i) { return X.U.get(i).no; }).join('، ')];
     var x = all.filter(function (y) { return y.c.tenantId === t.id; }).sort(function (a, b) { return a.c.start < b.c.start ? 1 : -1; })[0];

@@ -166,7 +166,7 @@ textarea{resize:vertical;line-height:1.65}
 input:focus,select:focus,textarea:focus{border-color:var(--pri);outline:2px solid var(--prit)}
 .chk{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:500}.chk input{width:20px;height:20px;min-height:0}
 .err{color:var(--red);background:var(--redt);padding:10px 12px;border-radius:10px;margin:12px 0 0!important;font-size:14px}
-.note{color:var(--amb);background:var(--ambt);padding:10px 12px;border-radius:10px;font-size:14px;margin:12px 0 0}
+.note{color:var(--amb);background:var(--ambt);padding:10px 12px;border-radius:10px;font-size:14px;margin:12px 0 0}.note.bad{color:var(--red);background:var(--redt,#fdecea)}
 .box{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:14px;background:var(--bg)}
 .box .ch{margin-bottom:8px}
 .sch{display:grid;gap:6px;max-height:300px;overflow:auto}
@@ -292,8 +292,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--pri);outline:2px soli
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.WAQF_VER="e5ddf04ef092"</script>
-<script src="fb.js?v=e5ddf04ef092"></script>
+<script>window.WAQF_VER="3123ae30fc44"</script>
+<script src="fb.js?v=3123ae30fc44"></script>
 <script>
 {
 const FB=!!window.WAQF_FB;
@@ -511,6 +511,8 @@ function quality(){
     if(us.u.maint&&us.act)add('w',`الوحدة «${us.u.no}» مسجلة تحت الصيانة ولها عقد نشط`,'pu',us.u.id);
     if(!X.W.has(us.u.waqfId))add('e',`الوحدة «${us.u.no}» غير مرتبطة بوقف موجود`,'pu',us.u.id);
   }
+  for(const t of D.tenants){const lk=tLink(t),cs=curCs(t.id);if(!lk.u.length||!cs.length)continue;const cu=[...new Set(cs.flatMap(x=>cU(x.c)))];
+    if(!sameSet(lk.u,cu))add('w',`المستأجر «${t.name}»: وحدته في بياناته (${lk.u.map(uNo2).join('، ')}) تختلف عن وحدة عقده الساري (${cu.map(uNo2).join('، ')}) — افتح بياناته واختر الوحدة الصحيحة؛ فإن اخترت غير وحدة العقد نُقل العقد معه`,'pt',t.id)}
   for(const w of D.waqfs)if(!String(w.deed||'').trim())add('w',`${w.name}: رقم الصك غير مسجل`,'pw',w.id);
   const rc=new Map();
   for(const p of D.payments){
@@ -1371,7 +1373,10 @@ const Cl=(k,l,req,t,h,ex)=>({k,l,req,t,h:h||'',ex:ex??''});
 function pickUnits(w,text){const wu=D.units.filter(x=>x.waqfId===w.id),names=String(text||'').split(/\s*[،,+؛;]\s*|\s+و\s+/).map(x=>x.trim()).filter(Boolean),L=[],dg=v=>nk(v).replace(/[^\d]/g,'');
   for(const n of names){const x=wu.find(y=>nk(y.no)===nk(n))||(/\d/.test(n)&&wu.filter(y=>dg(y.no)===dg(n)).length===1?wu.find(y=>dg(y.no)===dg(n)):null);if(!x)return{err:`الوحدة «${n}» غير موجودة في ${w.name}`,wu,names};if(!L.includes(x))L.push(x)}return{L,wu,names}}
 function tLink(t){const w=t&&t.waqfId&&D.waqfs.find(x=>x.id===t.waqfId);if(!w)return{w:'',u:[]};return{w:w.id,u:(t.unitIds||[]).filter(i=>D.units.some(u=>u.id===i&&u.waqfId===w.id))}}
-function tPlace(t){const lk=tLink(t);if(lk.w)return{w:wName(lk.w),u:lk.u.map(i=>D.units.find(u=>u.id===i)?.no).join('، ')};const x=X.all.filter(y=>y.c.tenantId===t.id).sort((a,b)=>a.c.start<b.c.start?1:-1)[0];return x?{w:x.w?.name||'',u:x.u?.no||''}:{w:'',u:''}}
+const curCs=tid=>X.all.filter(y=>y.c.tenantId===tid&&(y.st==='active'||y.st==='future'));
+const sameSet=(a,b)=>a.length===b.length&&a.every(i=>b.includes(i));
+function tPlace(t){const cs=curCs(t.id);if(cs.length){const ws=[...new Set(cs.map(y=>y.w?.name||''))].filter(Boolean),us=[...new Set(cs.flatMap(y=>y.ul.map(u=>u.no)))];return{w:ws.join('، '),u:us.join('، ')}}
+  const lk=tLink(t);if(lk.w)return{w:wName(lk.w),u:lk.u.map(i=>D.units.find(u=>u.id===i)?.no).join('، ')};const x=X.all.filter(y=>y.c.tenantId===t.id).sort((a,b)=>a.c.start<b.c.start?1:-1)[0];return x?{w:x.w?.name||'',u:x.u?.no||''}:{w:'',u:''}}
 function tLinkFrom(o){if(!o.waqf&&!o.unit)return{};if(!o.waqf)return{warn:'اكتب اسم الوقف مع رقم الوحدة — لم يُربط بوحدة'};const w=findWaqf(o.waqf);if(!w)return{warn:`الوقف «${o.waqf}» غير موجود — لم يُربط بوحدة`};
   const P=pickUnits(w,o.unit);if(P.err)return{waqfId:w.id,unitIds:[],warn:P.err+' — رُبط بالوقف فقط'};const L=P.names.length?P.L:P.wu.length===1?P.wu:[];return{waqfId:w.id,unitIds:L.map(u=>u.id),nos:L.map(u=>u.no).join('، '),wn:w.name}}
 const wName=id=>D.waqfs.find(w=>w.id===id)?.name||'';
@@ -1720,13 +1725,58 @@ function tenantForm(id){
   formModal(id?'تعديل بيانات المستأجر':'إضافة مستأجر',[
     {k:'name',l:'الاسم الكامل / اسم المنشأة',req:1,full:1},{k:'kind',l:'النوع',t:'select',opts:[['p','فرد'],['o','منشأة']],empty:false},{k:'idNo',l:'رقم الهوية / السجل التجاري'},
     {k:'phone',l:'رقم الجوال (واتساب)',t:'tel',req:1,ph:'05xxxxxxxx'},{k:'phone2',l:'جوال إضافي',t:'tel'},
-    {k:'waqfId',l:'الوقف الذي يستأجر فيه (اختياري)',t:'select',opts:wOpts()},{k:'unitIds',l:'وحدته أو وحداته',t:'multi',full:1,opts:uOpts(t.waqfId),hint:'تُستخدم لتعبئة العقد الجديد وقالب استيراد العقود تلقائيًا'},{k:'notes',l:'ملاحظات',t:'area',full:1}],t,async v=>{
+    {k:'waqfId',l:'الوقف الذي يستأجر فيه (اختياري)',t:'select',opts:wOpts()},{k:'unitIds',l:'وحدته أو وحداته',t:'multi',full:1,opts:uOpts(t.waqfId),hint:'إذا غيّرت وحدته وله عقد ساري، يُنقل العقد معه بدفعاته'},{k:'notes',l:'ملاحظات',t:'area',full:1}],t,async (v,fm)=>{
     v.unitIds=v.waqfId?(v.unitIds||[]).filter(i=>D.units.some(u=>u.id===i&&u.waqfId===v.waqfId)):[];
+    let pl=null;if(id){const ol=tLink(t);if(v.waqfId!==ol.w||!sameSet(v.unitIds,ol.u))pl=movePlan(id,v.waqfId,v.unitIds)}
+    if(pl&&pl.err)return pl.err;if(pl&&pl.O&&!fm.querySelector('#mvok')?.checked)return'ضع علامة على «نعم، بدّل العقدين بين الوحدتين» للمتابعة، أو أعد الوحدة كما كانت.';
     const ph=normPhone(v.phone);if(!validPhone(ph))return'رقم الجوال غير صحيح. اكتبه بصيغة 05xxxxxxxx';
     v.phone=/^9665/.test(ph)?'0'+ph.slice(3):ph;v.idNo=latin(v.idNo);
     const dup=v.idNo&&D.tenants.find(x=>x.id!==id&&latin(x.idNo)===v.idNo);if(dup)return`رقم الهوية مسجل مسبقًا للمستأجر «${dup.name}»`;
-    const nid=await put('tenants',id,v);toast(id?'تم حفظ التعديلات':'تمت إضافة المستأجر');if(!id&&!P)openP('t',nid)});
-  const fm=$('#modal form');fm.elements.waqfId.addEventListener('change',()=>{$('#f_unitIds').innerHTML=mchk(uOpts(fm.elements.waqfId.value),[])});
+    if(pl)await applyMove(pl);
+    const nid=await put('tenants',id,v);toast(pl?(pl.O?'تم الحفظ وتبديل العقدين بين الوحدتين':'تم الحفظ ونقل العقد إلى الوحدة الجديدة'):id?'تم حفظ التعديلات':'تمت إضافة المستأجر');if(!id&&!P)openP('t',nid)},
+    {extra:id?'<div class="note" id="mvbox" role="status" hidden></div>':''});
+  const fm=$('#modal form'),mv=$('#mvbox');
+  const upd=()=>{if(!mv)return;const v=readForm(fm),ol=tLink(t),u=(v.unitIds||[]);const pl=v.waqfId!==ol.w||!sameSet(u,ol.u)?movePlan(id,v.waqfId,u):null;
+    mv.hidden=!pl;if(!pl)return;mv.classList.toggle('bad',!!pl.err);mv.innerHTML=esc(planText(pl))+(pl.O?'<label class="chk" style="margin-top:8px"><input type="checkbox" id="mvok"> نعم، بدّل العقدين بين الوحدتين</label>':'')};
+  fm.elements.waqfId.addEventListener('change',()=>{$('#f_unitIds').innerHTML=mchk(uOpts(fm.elements.waqfId.value),[]);upd()});
+  fm.addEventListener('change',e=>{if(e.target.closest('#f_unitIds'))upd()});
+}
+/* نقل عقد المستأجر الساري مع وحدته حتى تبقى بياناته كلها معًا */
+const uNo2=i=>D.units.find(u=>u.id===i)?.no||'';
+const ovl=(o,s,e)=>!(o.term&&o.term<o.start)&&o.start<=e&&s<=(o.term||o.end);
+function movePlan(tid,wid,uids){
+  if(!tid||!wid||!uids.length)return null;const cs=curCs(tid);if(!cs.length)return null;
+  const cu=cU(cs[0].c);if(cs.some(x=>!sameSet(cU(x.c),cu))){if(cs.every(x=>cU(x.c).every(i=>uids.includes(i))))return null;return{err:'لهذا المستأجر عقود سارية على وحدات مختلفة؛ غيّر الوحدة من داخل كل عقد على حدة (العقد ← تعديل).'}}
+  if(sameSet(cu,uids))return null;
+  const M=cs.map(x=>x.c),ids=new Set(M.map(c=>c.id)),from=cu.map(uNo2).join('، '),to=uids.map(uNo2).join('، ');
+  const O=D.contracts.filter(o=>!ids.has(o.id)&&cU(o).some(i=>uids.includes(i))&&M.some(c=>ovl(o,c.start,c.term||c.end)));
+  if(!O.length)return{M,uids,wid,from,to};
+  const ot=new Set(O.map(o=>o.tenantId)),oc=O.flatMap(cU);
+  if(cu.length===1&&uids.length===1&&ot.size===1&&oc.every(i=>i===uids[0])){
+    const oids=new Set(O.map(o=>o.id)),bad=D.contracts.find(z=>!ids.has(z.id)&&!oids.has(z.id)&&cU(z).includes(cu[0])&&O.some(o=>ovl(z,o.start,o.term||o.end)));
+    if(!bad){const ot0=D.tenants.find(t=>t.id===O[0].tenantId);return{M,uids,wid,from,to,O,back:cu[0],oName:ot0?.name||'مستأجر آخر'}}}
+  const o=O[0],on=D.tenants.find(t=>t.id===o.tenantId)?.name||'';
+  return{err:`الوحدة «${uNo2(cU(o).find(i=>uids.includes(i)))}» عليها العقد ${o.no||''}${on?` للمستأجر «${on}»`:''} في الفترة نفسها، فلا يمكن نقل هذا المستأجر وعقده إليها. انقل ذلك العقد أولًا، أو صحّح رقم الوحدة نفسها من «تعديل الوحدة».`}
+}
+function planText(pl){if(!pl)return'';if(pl.err)return pl.err;const n=pl.M.length,ej=[...pl.M,...(pl.O||[])].some(c=>c.ejV);
+  const a=`سيُنقل مع المستأجر ${n>1?'عقداه الساريان':'عقده الساري'} (${pl.M.map(c=>c.no).join('، ')}) بدفعاته وسندات قبضه من «${pl.from}» إلى «${pl.to}»، حتى تبقى بياناته كلها معًا.`;
+  const b=pl.O?` والوحدة «${pl.to}» عليها عقد المستأجر «${pl.oName}»، فيُبدَّل العقدان: ينتقل عقد «${pl.oName}» إلى «${pl.from}».`:'';
+  return a+b+(ej?(pl.O?' ويعود العقدان إلى «لم يُتحقق في إيجار» لأن وحدتيهما تغيّرتا.':' ويعود العقد إلى «لم يُتحقق في إيجار» لأن وحدته تغيّرت.'):'')}
+async function applyMove(pl){
+  const rs=c=>c.ejV?{ejV:'',ejNote:'',ejAt:'',ejBy:null}:{};
+  for(const c of pl.M)await put('contracts',c.id,{unitId:pl.uids[0],unitIds:pl.uids.length>1?pl.uids:[],waqfId:pl.wid,...rs(c)});
+  if(pl.O){const bw=D.units.find(u=>u.id===pl.back)?.waqfId||pl.wid;
+    for(const c of pl.O)await put('contracts',c.id,{unitId:pl.back,unitIds:[],waqfId:bw,...rs(c)});
+    const ot=D.tenants.find(t=>t.id===pl.O[0].tenantId);
+    if(ot){const lk=tLink(ot);if(!lk.w||lk.u.includes(pl.uids[0]))try{await put('tenants',ot.id,{waqfId:bw,unitIds:[pl.back]})}catch(e){}}}
+}
+/* بعد حفظ العقد: تُضبط وحدة المستأجر على وحدات عقوده السارية */
+async function syncTenantLink(sv){
+  const tid=sv.tenantId,t=D.tenants.find(x=>x.id===tid);if(!t)return;
+  const cs=[...D.contracts.filter(c=>c.id!==sv.id),sv].filter(c=>c.tenantId===tid&&!(c.term&&c.term<c.start)&&(c.term||c.end)>=T);if(!cs.some(c=>c.id===sv.id))return;
+  const ws=new Set(cs.map(c=>D.units.find(u=>u.id===c.unitId)?.waqfId||c.waqfId));if(ws.size!==1)return;
+  const w=[...ws][0],us=[...new Set(cs.flatMap(cU))].filter(i=>D.units.some(u=>u.id===i));const lk=tLink(t);
+  if(lk.w===w&&sameSet(lk.u,us))return;try{await put('tenants',tid,{waqfId:w,unitIds:us})}catch(e){}
 }
 const uOpts=wid=>D.units.filter(u=>u.waqfId===wid).sort(byAr(u=>u.no)).map(u=>[u.id,u.no]);
 async function delTenant(id){
@@ -1764,7 +1814,7 @@ function contractForm(id,preset={}){
     if(ov)return`الوحدة ${D.units.find(u=>u.id===ui)?.no||''} مؤجرة بالعقد ${ov.no} في الفترة نفسها (${dmy(ov.start)} – ${dmy(ov.term||ov.end)})`}
     const s=sch.filter(i=>isD(i.d)&&i.a>0).sort((a,b)=>a.d<b.d?-1:1);if(!s.length)return'جدول الدفعات فارغ — اضغط «إعادة توليد الجدول»';
     if(sch.some(i=>!isD(i.d)||!(i.a>0)))return'في جدول الدفعات تاريخ أو مبلغ غير صحيح';
-    const nid=await put('contracts',id,{...val,rent:r,schedule:s.map(i=>({d:i.d,a:r2(i.a)}))});toast(reset?'تم الحفظ — أُعيد العقد إلى «لم يُتحقق في إيجار» لأن بياناته الأساسية تغيّرت':id?'تم حفظ العقد':'تم إنشاء العقد — تحقق منه في منصة إيجار');openP('c',nid)},
+    const nid=await put('contracts',id,{...val,rent:r,schedule:s.map(i=>({d:i.d,a:r2(i.a)}))});await syncTenantLink({...(c||{}),...val,id:nid});toast(reset?'تم الحفظ — أُعيد العقد إلى «لم يُتحقق في إيجار» لأن بياناته الأساسية تغيّرت':id?'تم حفظ العقد':'تم إنشاء العقد — تحقق منه في منصة إيجار');openP('c',nid)},
     {wide:1,extra:`<div class="box"><div class="ch"><b>جدول الدفعات</b><span class="muted" id="schsum"></span><span class="acts"><button type="button" class="btn sm" id="regen">${ic('renew')}<span>إعادة توليد الجدول</span></button><button type="button" class="btn sm" id="addrow">${ic('plus')}<span>دفعة</span></button></span></div><div class="sch" id="schrows"></div><small class="muted">يُولَّد الجدول تلقائيًا من المدة والإيجار والدورية، ويمكن تعديل أي تاريخ أو مبلغ يدويًا.</small></div>`});
   let sch=c?.schedule?.map(i=>({...i}))||[];
   const g=()=>readForm(fm);
