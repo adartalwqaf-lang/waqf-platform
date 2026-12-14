@@ -292,8 +292,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--pri);outline:2px soli
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.WAQF_VER="4d7368b7533f"</script>
-<script src="fb.js?v=4d7368b7533f"></script>
+<script>window.WAQF_VER="7b47cc2b2a2d"</script>
+<script src="fb.js?v=7b47cc2b2a2d"></script>
 <script>
 {
 const FB=!!window.WAQF_FB;
@@ -354,7 +354,7 @@ function demoData(){
   const payments=allP.sort((a,c)=>a.date<c.date?-1:1).map((p,i)=>({id:'dp'+(i+1),...b,...p,receipt:String(1001+i),note:''}));
   const expenses=[
     {id:'de1',...b,date:addD(T,-200),waqfId:'dw1',category:'صيانة',desc:'صيانة مكيفات الشقق',amount:1800,ref:'F-221'},
-    {id:'de2',...b,date:addD(T,-67),waqfId:'dw1',category:'كهرباء ومياه',desc:'فاتورة كهرباء الخدمات المشتركة',amount:650,ref:''},
+    {id:'de2',...b,date:addD(T,-67),waqfId:'dw1',category:'كهرباء',desc:'فاتورة كهرباء الخدمات المشتركة',amount:650,ref:''},
     {id:'de3',...b,date:addD(T,-18),waqfId:'dw2',category:'صيانة',desc:'ترميم سباكة محل 4',amount:3500,ref:'F-305'}];
   const msgs=[{id:'dm1',...b,contractId:'dc1',tenantId:'dt1',kind:'late',text:'',at:new Date(pd(addD(T,-6)).getTime()+10*36e5).toISOString(),by:null}];
   return{waqfs,units,tenants,contracts,payments,expenses,msgs};
@@ -399,7 +399,8 @@ const btn=(a,l,o={})=>`<button type="button" class="btn ${o.cls||''}${o.w?' '+(o
 const METHODS=['منصة إيجار','تحويل بنكي على حساب الجمعية'];
 const WTYPES=['عمارة سكنية','مبنى تجاري','مبنى تعليمي','محلات تجارية','فيلا','أرض','استراحة','مستودعات','أخرى'];
 const UTYPES=['شقة','محل','مكتب','مستودع','فيلا','غرفة','مبنى كامل','مبنى تعليمي','مبنى تجاري','أرض','استراحة','أخرى'];
-const ECATS=['صيانة','كهرباء ومياه','نظافة','رواتب وأجور','رسوم حكومية','تأمين','عمولة ووساطة','أخرى'];
+const ECATS=['صيانة','كهرباء','مياه','صرف صحي','نظافة','رواتب وأجور','رسوم حكومية','تأمين','عمولة ووساطة','أخرى'];
+const catOpts=v=>(v&&!ECATS.includes(v)?[v,...ECATS]:ECATS).map(x=>[x,x]);
 const CST={active:['نشط','g'],future:['لم يبدأ',''],ended:['منتهي','m'],term:['مفسوخ','m']};
 const UST={rented:['مؤجرة','g'],vacant:['شاغرة','a'],maint:['تحت الصيانة','m'],reserved:['محجوزة','']};
 const IST={paid:['مدفوعة','g'],late:['متأخرة','r'],soon:['مستحقة قريبًا','a'],next:['قادمة','m']};
@@ -1946,7 +1947,7 @@ function recurList(){
 function recForm(id){
   if(!can('adm'))return toast(errMsg({code:'perm'}));if(!D.waqfs.length)return toast('أضف وقفًا أولًا');
   const r=id?recs().find(x=>x.id===id):{waqfId:F.pw||'',category:'رواتب وأجور',every:1,first:T.slice(0,8)+'01'};if(!r)return recurList();
-  formModal(id?'تعديل المصروف الثابت':'إضافة مصروف ثابت',[{k:'desc',l:'اسم المصروف',req:1,full:1,ph:'مثال: راتب الحارس'},{k:'waqfId',l:'الوقف',t:'select',req:1,opts:wOpts()},{k:'category',l:'البند',t:'select',keep:1,empty:false,opts:ECATS.map(x=>[x,x])},{k:'amount',l:'المبلغ (ر.س)',t:'num',req:1},
+  formModal(id?'تعديل المصروف الثابت':'إضافة مصروف ثابت',[{k:'desc',l:'اسم المصروف',req:1,full:1,ph:'مثال: راتب الحارس'},{k:'waqfId',l:'الوقف',t:'select',req:1,opts:wOpts()},{k:'category',l:'البند',t:'select',keep:1,empty:false,opts:catOpts(r.category)},{k:'amount',l:'المبلغ (ر.س)',t:'num',req:1},
     {k:'every',l:'يتكرر',t:'select',keep:1,empty:false,opts:[['1','كل شهر'],['3','كل 3 أشهر'],['6','كل 6 أشهر'],['12','كل سنة']]},
     {k:'first',l:'تاريخ أول مصروف',t:'date',req:1,hint:id?'تعديل المبلغ أو التاريخ يسري على المواعيد القادمة فقط':'يُسجَّل في اليوم نفسه من كل شهر. إن اخترت تاريخًا ماضيًا تُسجَّل الأشهر الماضية أيضًا'},
     {k:'end',l:'ينتهي في (اختياري)',t:'date',hint:'اتركه فارغًا ليستمر حتى توقفه'}],{...r,every:String(r.every||1)},async v=>{
@@ -1962,7 +1963,7 @@ async function recDel(id){const r=recs().find(x=>x.id===id);if(!r)return;
 function expForm(id,pre={}){
   const e=id?D.expenses.find(x=>x.id===id):{date:T,category:'صيانة',waqfId:F.pw||'',...pre};
   if(!D.waqfs.length)return toast('أضف وقفًا أولًا');
-  formModal(id?'تعديل المصروف':'تسجيل مصروف',[{k:'date',l:'التاريخ',t:'date',req:1},{k:'waqfId',l:'الوقف',t:'select',req:1,opts:wOpts()},{k:'category',l:'البند',t:'select',keep:1,empty:false,opts:ECATS.map(x=>[x,x])},{k:'amount',l:'المبلغ (ر.س)',t:'num',req:1},{k:'desc',l:'الوصف',full:1},{k:'ref',l:'رقم الفاتورة / المرجع'},{k:'maintId',l:'بلاغ الصيانة المرتبط (اختياري)',t:'select',full:1,opts:D.maint.filter(m=>m.status!=='cancel'||m.id===e.maintId).sort((a,b)=>(+b.no||0)-(+a.no||0)).map(m=>[m.id,`${m.no} — ${m.title} (${wName(m.waqfId)})`])}],e,async v=>{
+  formModal(id?'تعديل المصروف':'تسجيل مصروف',[{k:'date',l:'التاريخ',t:'date',req:1},{k:'waqfId',l:'الوقف',t:'select',req:1,opts:wOpts()},{k:'category',l:'البند',t:'select',keep:1,empty:false,opts:catOpts(e.category)},{k:'amount',l:'المبلغ (ر.س)',t:'num',req:1},{k:'desc',l:'الوصف',full:1},{k:'ref',l:'رقم الفاتورة / المرجع'},{k:'maintId',l:'بلاغ الصيانة المرتبط (اختياري)',t:'select',full:1,opts:D.maint.filter(m=>m.status!=='cancel'||m.id===e.maintId).sort((a,b)=>(+b.no||0)-(+a.no||0)).map(m=>[m.id,`${m.no} — ${m.title} (${wName(m.waqfId)})`])}],e,async v=>{
     if(!(v.amount>0))return'أدخل مبلغًا صحيحًا';if(v.maintId){const m=D.maint.find(x=>x.id===v.maintId);if(m&&m.waqfId!==v.waqfId)return'بلاغ الصيانة المختار يتبع وقفًا آخر'}await put('expenses',id,v);toast(id?'تم حفظ المصروف':'تم تسجيل المصروف')},
     {foot:id?`<button type="button" class="btn dng wd" id="edel" style="margin-inline-start:auto">${ic('del')}<span>حذف</span></button>`:''});
   if(id)$('#edel').onclick=async()=>{const why=await askWhy('حذف المصروف',`${e.category||''} بمبلغ ${money(e.amount)} ر.س بتاريخ ${dmy(e.date)}.`);if(why)run(()=>del('expenses',id,{reason:why}),'تم حذف المصروف')};
