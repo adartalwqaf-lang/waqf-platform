@@ -269,7 +269,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--pri);outline:2px soli
 .rv-no{flex:1;display:flex;gap:8px;justify-content:flex-end}.rv-no div{border:1px solid #e1ebea;border-radius:8px;padding:3px 10px;text-align:center;min-width:82px;background:#fbfdfd}
 .rv-no span{display:block;font-size:9.5px;color:#6f807f;font-weight:600}.rv-no b{display:block;font-size:13px;color:#1d2b2a}.rv-no small{display:block;font-size:9px;color:#7d8d8c}
 .rv-body{flex:1;display:flex;flex-direction:column;gap:11px;padding-top:14px;min-height:0}
-.rv-r{display:flex;align-items:baseline;gap:10px;border-bottom:1px solid #edf3f3;padding-bottom:7px}
+.ltrn{display:inline-block;direction:ltr;unicode-bidi:isolate}.rv-r{display:flex;align-items:baseline;gap:10px;border-bottom:1px solid #edf3f3;padding-bottom:7px}
 .rv-r>span,.rv-cov>span{flex:0 0 100px;font-size:10.5px;color:#6f807f;font-weight:600}.rv-r b{flex:1;font-size:13.5px;font-weight:600;min-width:0}
 .rv-r span.s{flex:0 0 auto}.rv-r b.s{flex:0 1 auto;font-weight:500;max-width:46%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rv-amt{display:flex;gap:10px;align-items:stretch}
@@ -292,8 +292,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--pri);outline:2px soli
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.WAQF_VER="7b47cc2b2a2d"</script>
-<script src="fb.js?v=7b47cc2b2a2d"></script>
+<script>window.WAQF_VER="095947feada2"</script>
+<script src="fb.js?v=095947feada2"></script>
 <script>
 {
 const FB=!!window.WAQF_FB;
@@ -887,7 +887,7 @@ const DOCTX=[
   ['rv.title','سند قبض','عنوان السند',20],['rv.sub','إدارة الأوقاف','تحت اسم الجمعية',30],['rv.no','رقم السند','مربع رقم السند',14],['rv.date','التاريخ','مربع التاريخ',14],
   ['rv.from','استلمنا من المكرم','قبل اسم المستأجر',22],['rv.id','رقم الهوية','قبل رقم هوية الفرد',16],['rv.cr','السجل التجاري','قبل رقم سجل المنشأة',16],
   ['rv.amt','المبلغ','مربع المبلغ بالأرقام',14],['rv.words','مبلغًا وقدره','مربع المبلغ كتابةً',22],['rv.wfmt','{المبلغ} فقط لا غير','صيغة المبلغ كتابةً: اكتب {المبلغ} في المكان الذي يوضع فيه المبلغ',40],
-  ['rv.for','وذلك عن','قبل سبب الدفع',22],['rv.rent','إيجار','أول سبب الدفع',16],['rv.unit','الوحدة رقم','قبل رقم الوحدة إن كان رقمًا',16],['rv.contract','عقد رقم','قبل رقم العقد',14],['rv.ejar','رقم عقد إيجار','قبل رقم عقد منصة إيجار',22],
+  ['rv.for','وذلك عن','قبل سبب الدفع',22],['rv.rent','إيجار','أول سبب الدفع',16],['rv.unit','الوحدة رقم','قبل رقم الوحدة إن كان رقمًا',16],['rv.contract','عقد رقم','قبل رقم العقد',14],['rv.ejar','منصة إيجار','بين قوسين بعد رقم العقد',22],
   ['rv.method','طريقة الدفع','قبل طريقة الدفع',22],['rv.note','ملاحظات','قبل الملاحظات',14],['rv.cov','يغطّي هذا السند','قبل الدفعات التي يغطيها',22],['rv.inst','دفعة','قبل تاريخ كل دفعة',10],
   ['rv.full','كاملة','دفعة سُدّدت كاملة بهذا السند',12],['rv.compl','استكمال','دفعة اكتمل سدادها بهذا السند',12],['rv.part','جزء منها','دفعة سُدّد جزء منها',12],['rv.extra','زائد عن الدفعات المجدولة','مبلغ زائد عن الدفعات',30],
   ['rv.paid','إجمالي المسدَّد على العقد','المربع الأول أسفل السند',30],['rv.late','المتأخر حتى تاريخ السند','المربع الأوسط',30],['rv.cred','مدفوع مقدّمًا حتى تاريخ السند','المربع الأوسط عند الدفع المقدم',30],['rv.rem','المتبقي من قيمة العقد','المربع الأخير',30],
@@ -1009,7 +1009,9 @@ function rcptData(pid){const p=D.payments.find(x=>x.id===pid),x=p&&X.CS.get(p.co
   return{p,x,amt,after,cov,extra:r2(amt-cov.reduce((s,c)=>s+c.a,0)),lateAt:r2(Math.max(0,dueBy-after)),credAt:r2(Math.max(0,after-dueBy)),remain:r2(Math.max(0,x.total-after))}}
 function rcptHtml(Q,mk){const{p,x}=Q,t=x.t||{},iss=whoUid(p.cBy)||(p.cBy?{name:'',title:''}:myId()),st=stampImg(),rd=isoDay(p.cAt)||p.date,lr=s=>'⁦'+s+'⁩',E=k=>esc(tx(k));
   const cov=Q.cov.slice(0,6).map(c=>`<span class="rv-chip">${E('rv.inst')} ${gDate(c.d)}: <b>${money(c.a)}</b> <i>(${E('rv.'+c.k)})</i></span>`).join('')+(Q.cov.length>6?`<span class="rv-chip">+${Q.cov.length-6}</span>`:'')+(Q.extra>0.004?`<span class="rv-chip g">${E('rv.extra')}: <b>${money(Q.extra)}</b></span>`:'');
-  const about=[tx('rv.rent'),x.u?.no?(/^[\d٠-٩]/.test(x.u.no)?(x.ul&&x.ul.length>1?'الوحدات رقم':tx('rv.unit'))+' '+x.u.no:x.u.no):'',x.w?.name?'في '+x.w.name:'',x.c?.no?'— '+tx('rv.contract')+' '+lr(x.c.no):'',x.c?.ejar?'('+tx('rv.ejar')+' '+lr(x.c.ejar)+')':''].filter(Boolean).join(' ');
+  const about=[tx('rv.rent'),x.u?.no?(/^[\d٠-٩]/.test(x.u.no)?(x.ul&&x.ul.length>1?'الوحدات رقم':tx('rv.unit'))+' '+x.u.no:x.u.no):'',x.w?.name?'في '+x.w.name:'',...(()=>{const n=s=>latin(String(s||'')).replace(/\s+/g,''),no=x.c?.no,ej=x.c?.ejar;
+    if(ej&&(!no||n(no)===n(ej)))return['— '+tx('rv.contract')+' '+lr(ej)+' ('+tx('rv.ejar')+')'];
+    return[no?'— '+tx('rv.contract')+' '+lr(no):'',ej?'('+tx('rv.ejar')+': '+lr(ej)+')':'']})()].filter(Boolean).join(' ');
   const bal=[['rv.paid',Q.after,''],Q.credAt>0.004?['rv.cred',Q.credAt,'g']:['rv.late',Q.lateAt,Q.lateAt>0.004?'r':'g'],['rv.rem',Q.remain,'']];
   return`<div class="rp-bar"></div>${mk?`<img class="rp-wm" src="${esc(mk)}" alt="">`:''}
   <div class="rv-head"><div class="rp-org">${mk?`<img src="${esc(mk)}" alt="">`:''}<div><b>${esc(CFG.org||'')}</b><span>${CFG.license?E('hd.lic')+' '+esc(CFG.license)+' · ':''}${E('rv.sub')}</span></div></div><div class="rv-t"><h1>${E('rv.title')}</h1></div>
@@ -1017,13 +1019,13 @@ function rcptHtml(Q,mk){const{p,x}=Q,t=x.t||{},iss=whoUid(p.cBy)||(p.cBy?{name:'
   <div class="rv-body">
    <div class="rv-r"><span>${E('rv.from')}</span><b>${esc(t.name||'—')}</b>${t.idNo?`<span class="s">${E(t.kind==='o'?'rv.cr':'rv.id')}</span><b class="s">${esc(t.idNo)}</b>`:''}</div>
    <div class="rv-amt"><div class="rv-n"><span>${E('rv.amt')}</span><b>${money(Q.amt)}</b> <i>ر.س</i></div><div class="rv-w"><span>${E('rv.words')}</span><b>${esc(tafqit(Q.amt))}</b></div></div>
-   <div class="rv-r"><span>${E('rv.for')}</span><b>${esc(about)}</b></div>
+   <div class="rv-r"><span>${E('rv.for')}</span><b>${esc(about).replace(/\u2066([^\u2069]*)\u2069/g,'<span class="ltrn">$1</span>')}</b></div>
    <div class="rv-r"><span>${E('rv.method')}</span><b>${esc(p.method||'—')}</b>${p.note?`<span class="s">${E('rv.note')}</span><b class="s">${esc(p.note)}</b>`:''}</div>
    ${cov?`<div class="rv-cov"><span>${E('rv.cov')}</span><div>${cov}</div></div>`:''}
    <div class="rv-bal">${bal.map(([k,v,c])=>`<div class="${c}"><span>${E(k)}</span><b>${money(v)}</b> <small>ر.س</small></div>`).join('')}</div>
   </div>
   <div class="rv-end"><div class="rp-s"><span>${E('rv.by')}</span><b>${esc(iss.name||'—')}</b>${iss.title?`<em>${esc(iss.title)}</em>`:''}<small>بتاريخ ${gDate(rd)}${hDate(rd)?' · '+hDate(rd):''}</small></div>${st?`<div class="rp-stampw"><img class="rp-stamp" src="${esc(st)}" alt=""></div>`:''}<div class="rv-note">${E('rv.e1')}<br>${E('rv.e2')} ${gDate(T)} الموافق ${hDate(T)}</div></div>
-  <div class="rv-foot"><span>${esc(CFG.org||'')}</span><span>${E('rv.title')} ${E('rv.no')} ${esc(lr(p.receipt||''))}</span></div>`}
+  <div class="rv-foot"><span>${esc(CFG.org||'')}</span><span>${E('rv.title')} رقم ${esc(lr(p.receipt||''))}</span></div>`}
 async function rcptCanvas(Q,scale){
   const[h2c,mk]=await Promise.all([loadLib('h2c'),markData()]);
   try{await Promise.all(['400','500','600','700'].map(w=>document.fonts.load(`${w} 14px "IBM Plex Sans Arabic"`)))}catch(e){}
@@ -2234,7 +2236,9 @@ function ltrForm(cid){
 function ltrHtml(f,x,mk){const t=x.t||{},iss=(f.cBy&&whoUid(f.cBy))||myId(),st=stampImg(),dl=addD(f.date,f.days||7),lr=s=>'⁦'+s+'⁩';
   const unit=x.u?.no?(/^[\d٠-٩]/.test(x.u.no)?(x.ul&&x.ul.length>1?'الوحدات رقم ':'الوحدة رقم ')+x.u.no:x.u.no):'';
   const V={'المستأجر':t.name||'','الوحدة':unit,'الوقف':x.w?.name||'','رقم العقد':lr(x.c.no||''),'رقم إيجار':lr(x.c.ejar||'—'),'المبلغ':money(f.amt),'المبلغ كتابة':tafqit(f.amt),'المهلة':String(f.days),'تاريخ المهلة':`${gDate(dl)} الموافق ${hDate(dl)}`};
-  const fill=s=>esc(s).replace(/\{([^}]+)\}/g,(m,k)=>k in V?`<b>${esc(V[k])}</b>`:m);
+  const nn=s=>latin(String(s||'')).replace(/\s+/g,''),ejS=!x.c.ejar?'none':nn(x.c.ejar)===nn(x.c.no)?'same':'';
+  const ejFix=s=>!ejS?s:s.replace(/\s*\(رقم إيجار \{رقم إيجار\}\)/g,ejS==='same'?' (منصة إيجار)':'').replace(/\s*الموثق في منصة إيجار برقم \{رقم إيجار\}/g,ejS==='same'?' الموثق في منصة إيجار':'');
+  const fill=s=>esc(ejFix(s)).replace(/\{([^}]+)\}/g,(m,k)=>k in V?`<b>${esc(V[k])}</b>`:m);
   const its=f.items||[],sh=its.slice(0,12);
   return`<div class="rp-bar"></div>${mk?`<img class="rp-wm" src="${esc(mk)}" alt="">`:''}
   <div class="lt-head"><div class="rp-org">${mk?`<img src="${esc(mk)}" alt="">`:''}<div><b>${esc(CFG.org||'')}</b><span>${CFG.license?esc(tx('hd.lic'))+' '+esc(CFG.license)+' · ':''}${esc(tx('rv.sub'))}</span></div></div>
