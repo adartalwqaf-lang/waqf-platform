@@ -87,18 +87,31 @@ service cloud.firestore {
       allow update: if pIn(['admin', 'quality', 'exec']) || (pIn(['manager']) && pMine(resource.data) && pMine(request.resource.data)) || (pIn(['staff', 'advisor']) && pMe(resource.data) && pMe(request.resource.data));
       allow delete: if pIn(['admin', 'quality']) || (pMember() && !owner() && resource.data.get('by', '') == pAcc().personId);
     }
-    /* القراءات: يرفعها مدير الإدارة، ثم يعتمدها مدير الجودة، ثم المستشار وباعتماده تُقبل نهائيًا.
-       لا يتغير الرقم عند الاعتماد، ولا تُعدل بعد اعتماد الجودة إلا إذا أُعيدت للتصحيح */
-    function pStep(r, from, to) {
-      return pIn([r]) && resource.data.status in from && request.resource.data.status in to
-        && request.resource.data.value == resource.data.value && request.resource.data.kpiId == resource.data.kpiId;
+    /* القراءات: يرفعها مدير الإدارة، ثم تمر بمراحل الاعتماد التي يحددها مدير النظام (cfg/main.flow) بالترتيب.
+       لا يتغير الرقم عند الاعتماد، ولا تُعدل القراءة بعد أول اعتماد إلا إذا أُعيدت للتصحيح */
+    function pCfg() { return get(/databases/$(database)/documents/plan/main/cfg/main).data; }
+    function pFlow() { return pCfg().get('flow', []); }
+    function pCount() { return pFlow().size() > 0 ? pFlow().size() : 2; }
+    function pMyId() { return owner() ? pCfg().adminId : pAcc().personId; }
+    function pAt() { return resource.data.get('stage', 0) < pCount() ? resource.data.get('stage', 0) : pCount() - 1; }
+    function pTurn() {
+      return pFlow().size() > 0 ? pMyId() in pFlow()[pAt()].who
+        : ((pAt() == 0 && pRole() == 'quality') || (pAt() == 1 && pRole() == 'advisor'));
+    }
+    function pStep() {
+      return pMember() && resource.data.status == 'submitted' && pTurn()
+        && request.resource.data.value == resource.data.value && request.resource.data.kpiId == resource.data.kpiId
+        && (request.resource.data.status == 'returned'
+          || (request.resource.data.status == 'submitted' && request.resource.data.stage == pAt() + 1 && pAt() + 1 < pCount())
+          || (request.resource.data.status == 'approved' && pAt() + 1 == pCount()));
+    }
+    function pEditable() {
+      return resource.data.status in ['draft', 'returned'] || (resource.data.status == 'submitted' && resource.data.get('stage', 0) == 0);
     }
     match /plan/main/reads/{id} {
       allow read: if pMember();
-      allow create: if owner() || pReadOk();
-      allow update: if pStep('quality', ['submitted'], ['reviewed', 'returned'])
-        || pStep('advisor', ['reviewed'], ['approved', 'returned'])
-        || (resource.data.status in ['draft', 'submitted', 'returned'] && (pReadOk() || (owner() && request.resource.data.status == 'returned')));
+      allow create: if owner() || (pReadOk() && request.resource.data.get('stage', 0) == 0);
+      allow update: if pStep() || (pEditable() && pReadOk() && request.resource.data.get('stage', 0) == 0);
       allow delete: if false;
     }
   }
