@@ -57,6 +57,9 @@ service cloud.firestore {
     function pMine(d) { return !owner() && (pMe(d) || d.get('by', '') == pAcc().personId || d.get('deptId', '') in pAcc().get('depts', [])); }
     function pKpi(d) { return get(/databases/$(database)/documents/plan/main/kpis/$(d.kpiId)).data; }
     function pKpiDept(d) { return get(/databases/$(database)/documents/plan/main/ops/$(pKpi(d).opId)).data.deptId; }
+    /* الشاهد شرط: ملف أو رابط واحد على الأقل */
+    function pEv(d) { return d.get('files', []).size() + d.get('links', []).size() > 0; }
+    function pTaskEv() { return owner() || request.resource.data.get('done', false) != true || resource.data.get('done', false) == true || pEv(request.resource.data); }
     function pReadOk() {
       return (pIn(['admin']) && request.resource.data.status in ['draft', 'submitted'])
         || (pIn(['manager', 'quality']) && request.resource.data.status == 'submitted' && pKpiDept(request.resource.data) in pAcc().get('depts', []))
@@ -83,8 +86,10 @@ service cloud.firestore {
     }
     match /plan/main/tasks/{id} {
       allow read: if pMember();
-      allow create: if pIn(['admin', 'quality', 'exec']) || (pIn(['manager']) && pMine(request.resource.data)) || (pIn(['staff', 'advisor']) && pMe(request.resource.data));
-      allow update: if pIn(['admin', 'quality', 'exec']) || (pIn(['manager']) && pMine(resource.data) && pMine(request.resource.data)) || (pIn(['staff', 'advisor']) && pMe(resource.data) && pMe(request.resource.data));
+      allow create: if (owner() || request.resource.data.get('done', false) != true)
+        && (pIn(['admin', 'quality', 'exec']) || (pIn(['manager']) && pMine(request.resource.data)) || (pIn(['staff', 'advisor']) && pMe(request.resource.data)));
+      allow update: if pTaskEv()
+        && (pIn(['admin', 'quality', 'exec']) || (pIn(['manager']) && pMine(resource.data) && pMine(request.resource.data)) || (pIn(['staff', 'advisor']) && pMe(resource.data) && pMe(request.resource.data)));
       allow delete: if pIn(['admin', 'quality']) || (pMember() && !owner() && resource.data.get('by', '') == pAcc().personId);
     }
     /* القراءات: يرفعها مدير الإدارة، ثم تمر بمراحل الاعتماد التي يحددها مدير النظام (cfg/main.flow) بالترتيب.
@@ -101,6 +106,7 @@ service cloud.firestore {
     function pStep() {
       return pMember() && resource.data.status == 'submitted' && pTurn()
         && request.resource.data.value == resource.data.value && request.resource.data.kpiId == resource.data.kpiId
+        && (request.resource.data.status == 'returned' || pEv(request.resource.data))
         && (request.resource.data.status == 'returned'
           || (request.resource.data.status == 'submitted' && request.resource.data.stage == pAt() + 1 && pAt() + 1 < pCount())
           || (request.resource.data.status == 'approved' && pAt() + 1 == pCount()));
@@ -110,8 +116,8 @@ service cloud.firestore {
     }
     match /plan/main/reads/{id} {
       allow read: if pMember();
-      allow create: if owner() || (pReadOk() && request.resource.data.get('stage', 0) == 0);
-      allow update: if pStep() || (pEditable() && pReadOk() && request.resource.data.get('stage', 0) == 0);
+      allow create: if owner() || (pReadOk() && pEv(request.resource.data) && request.resource.data.get('stage', 0) == 0);
+      allow update: if pStep() || (pEditable() && pReadOk() && (owner() || pEv(request.resource.data)) && request.resource.data.get('stage', 0) == 0);
       allow delete: if false;
     }
   }
