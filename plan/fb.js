@@ -80,7 +80,7 @@
     }
   };
   /* خدمة جوجل للجمعية: رفع الشواهد إلى Drive وحالة التذكير بالبريد. تُفعَّل وحدها بعد تحديث الخدمة */
-  var DRIVE_URL = 'https://script.google.com/macros/s/AKfycbynxH5v8LM7RfRSNjmjJxEG6KxiZjZyQ1ePY6dfU6J25zrH6oNnwO-46EC6HP2Pg6xRzA/exec';
+  var DRIVE_URL = '';   // رابط خدمة الخطة المستقلة، يوضع بعد نشرها
   function drive(body) {
     return cur.getIdToken().then(function (t) { body.token = t; body.app = 'plan'; return fetch(DRIVE_URL, { method: 'POST', body: JSON.stringify(body) }); })
       .then(function (r) { return r.json(); }).then(function (j) { if (!j || j.error) throw new Error(j && j.error === 'bad_type' ? 'المسموح: ملف PDF أو صورة' : j && j.error === 'bad_size' ? 'الملف أكبر من 16 ميجابايت' : 'تعذر رفع الملف. أعد المحاولة أو أضف رابطًا.'); return j; });
@@ -93,7 +93,7 @@
       return b64(blob).then(function (d) { return drive({ action: 'upload', name: blob.name || 'شاهد', type: blob.type, data: d }); });
     }
   };
-  function service() { return drive({ action: 'ping' }).then(function (j) { window.PLAN_FB.mail = !!j.mail; return j.plan ? ASSETS : null; }).catch(function () { return null; }); }
+  function service() { if (!DRIVE_URL) return Promise.resolve(null); return drive({ action: 'ping' }).then(function (j) { window.PLAN_FB.mail = !!j.mail; return j.plan ? ASSETS : null; }).catch(function () { return null; }); }
 
   /* ---------- شاشة الدخول ---------- */
   var css = '#fbl{position:fixed;inset:0;z-index:9999;background:#eef5f4;display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto;font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif;direction:rtl;color:#1d2b2a}' +
@@ -129,9 +129,9 @@
       this.setAttribute('aria-label', show ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور');
     };
   }
-  function remember() { try { return localStorage.getItem('waqf_remember') !== '0'; } catch (e) { return true; } }
+  function remember() { try { return localStorage.getItem('plan_remember') !== '0'; } catch (e) { return true; } }
   function setRemember(on) {
-    try { localStorage.setItem('waqf_remember', on ? '1' : '0'); } catch (e) {}
+    try { localStorage.setItem('plan_remember', on ? '1' : '0'); } catch (e) {}
     try { auth.setPersistence(on ? firebase.auth.Auth.Persistence.LOCAL : firebase.auth.Auth.Persistence.SESSION).catch(function () {}); } catch (e) {}
   }
   var ERR = {
