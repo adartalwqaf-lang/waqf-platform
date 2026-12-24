@@ -79,7 +79,21 @@
       });
     }
   };
-  var ASSETS = null;
+  /* خدمة جوجل للجمعية: رفع الشواهد إلى Drive وحالة التذكير بالبريد. تُفعَّل وحدها بعد تحديث الخدمة */
+  var DRIVE_URL = 'https://script.google.com/macros/s/AKfycbynxH5v8LM7RfRSNjmjJxEG6KxiZjZyQ1ePY6dfU6J25zrH6oNnwO-46EC6HP2Pg6xRzA/exec';
+  function drive(body) {
+    return cur.getIdToken().then(function (t) { body.token = t; body.app = 'plan'; return fetch(DRIVE_URL, { method: 'POST', body: JSON.stringify(body) }); })
+      .then(function (r) { return r.json(); }).then(function (j) { if (!j || j.error) throw new Error(j && j.error === 'bad_type' ? 'المسموح: ملف PDF أو صورة' : j && j.error === 'bad_size' ? 'الملف أكبر من 16 ميجابايت' : 'تعذر رفع الملف. أعد المحاولة أو أضف رابطًا.'); return j; });
+  }
+  function b64(blob) { return new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(String(r.result).split(',')[1] || ''); }; r.onerror = function () { no(r.error); }; r.readAsDataURL(blob); }); }
+  var ASSETS = {
+    upload: function (blob) {
+      if (!/^(application\/pdf|image\/)/.test(blob.type || '')) return Promise.reject(new Error('المسموح: ملف PDF أو صورة'));
+      if (blob.size > 16 * 1024 * 1024) return Promise.reject(new Error('الملف أكبر من 16 ميجابايت'));
+      return b64(blob).then(function (d) { return drive({ action: 'upload', name: blob.name || 'شاهد', type: blob.type, data: d }); });
+    }
+  };
+  function service() { return drive({ action: 'ping' }).then(function (j) { window.PLAN_FB.mail = !!j.mail; return j.plan ? ASSETS : null; }).catch(function () { return null; }); }
 
   /* ---------- شاشة الدخول ---------- */
   var css = '#fbl{position:fixed;inset:0;z-index:9999;background:#eef5f4;display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto;font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif;direction:rtl;color:#1d2b2a}' +
@@ -261,7 +275,7 @@
         if (name === 'db') return DB;
         if (name === 'user') return USER;
         if (name === 'downloads') return DL;
-        if (name === 'assets') return ASSETS;
+        if (name === 'assets') return service();
         return null;
       });
     }
