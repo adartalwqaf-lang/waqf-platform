@@ -1,5 +1,5 @@
 rules_version = '2';
-// قواعد حماية بيانات منصة إدارة الأوقاف
+// قواعد حماية بيانات منصتي إدارة الأوقاف والخطة التشغيلية
 // لا يقرأ البيانات ولا يعدّلها إلا مدير النظام أو موظف أضافه مدير النظام ولم يُوقَف
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -45,6 +45,55 @@ service cloud.firestore {
     }
     match /bkparts/{id} {
       allow read, write: if owner();
+    }
+
+    /* ===== منصة الخطة التشغيلية: مساحة مستقلة plan/main لا يدخلها إلا من أضيف بريده إليها ===== */
+    function pAccPath() { return /databases/$(database)/documents/plan/main/access/$(em()); }
+    function pAcc() { return get(pAccPath()).data; }
+    function pMember() { return owner() || (signed() && exists(pAccPath()) && pAcc().get('off', false) != true); }
+    function pRole() { return owner() ? 'admin' : pAcc().role; }
+    function pIn(r) { return pMember() && pRole() in r; }
+    function pMe(d) { return !owner() && d.get('ownerId', '') == pAcc().personId; }
+    function pMine(d) { return !owner() && (pMe(d) || d.get('by', '') == pAcc().personId || d.get('deptId', '') in pAcc().get('depts', [])); }
+    function pKpi(d) { return get(/databases/$(database)/documents/plan/main/kpis/$(d.kpiId)).data; }
+    function pKpiDept(d) { return get(/databases/$(database)/documents/plan/main/ops/$(pKpi(d).opId)).data.deptId; }
+    function pReadOk() {
+      return (pIn(['admin']) && request.resource.data.status in ['draft', 'submitted'])
+        || (pIn(['manager', 'quality']) && request.resource.data.status == 'submitted' && pKpiDept(request.resource.data) in pAcc().get('depts', []))
+        || (pIn(['manager', 'quality', 'staff']) && request.resource.data.status == 'draft' && pKpi(request.resource.data).ownerId == pAcc().personId);
+    }
+    match /plan/main/access/{id} {
+      allow read: if pMember() || (signed() && id == em());
+      allow write: if pIn(['admin']);
+    }
+    match /plan/main/cfg/{id} { allow read: if pMember(); allow write: if pIn(['admin']); }
+    match /plan/main/people/{id} { allow read: if pMember(); allow write: if pIn(['admin']); }
+    match /plan/main/depts/{id} { allow read: if pMember(); allow write: if pIn(['admin']); }
+    match /plan/main/guide/{id} { allow read: if pMember(); allow write: if pIn(['admin']); }
+    match /plan/main/goals/{id} { allow read: if pMember(); allow write: if pIn(['admin', 'quality']); }
+    match /plan/main/ops/{id} { allow read: if pMember(); allow write: if pIn(['admin', 'quality']); }
+    match /plan/main/kpis/{id} { allow read: if pMember(); allow write: if pIn(['admin', 'quality']); }
+    match /plan/main/years/{id} { allow read: if pMember(); allow write: if pIn(['admin', 'exec']); }
+    match /plan/main/meets/{id} { allow read: if pMember(); allow write: if pIn(['admin', 'exec', 'quality', 'manager']); }
+    match /plan/main/inits/{id} {
+      allow read: if pMember();
+      allow create: if pIn(['admin', 'quality']) || (pIn(['manager']) && pMine(request.resource.data));
+      allow update: if pIn(['admin', 'quality']) || (pIn(['manager']) && pMine(resource.data) && pMine(request.resource.data));
+      allow delete: if pIn(['admin', 'quality']);
+    }
+    match /plan/main/tasks/{id} {
+      allow read: if pMember();
+      allow create: if pIn(['admin', 'quality', 'exec']) || (pIn(['manager']) && pMine(request.resource.data)) || (pIn(['staff']) && pMe(request.resource.data));
+      allow update: if pIn(['admin', 'quality', 'exec']) || (pIn(['manager']) && pMine(resource.data) && pMine(request.resource.data)) || (pIn(['staff']) && pMe(resource.data) && pMe(request.resource.data));
+      allow delete: if pIn(['admin', 'quality']) || (pMember() && !owner() && resource.data.get('by', '') == pAcc().personId);
+    }
+    /* القراءات: الاعتماد والإعادة لمدير الجودة وحده، والقراءة المعتمدة لا يعدلها غيره */
+    match /plan/main/reads/{id} {
+      allow read: if pMember();
+      allow create: if owner() || pReadOk();
+      allow update: if pIn(['quality'])
+        || (resource.data.status != 'approved' && (pReadOk() || (owner() && request.resource.data.status == 'returned')));
+      allow delete: if false;
     }
   }
 }
