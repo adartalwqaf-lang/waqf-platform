@@ -120,5 +120,13 @@ service cloud.firestore {
       allow update: if pStep() || (pEditable() && pReadOk() && (owner() || pEv(request.resource.data)) && request.resource.data.get('stage', 0) == 0);
       allow delete: if false;
     }
+    /* التقارير الرسمية: يصدرها مدير الجودة، ويعتمدها المدير التنفيذي أو يعيدها دون تغيير أرقامها، ولا تتغير بعد الاعتماد */
+    match /plan/main/reports/{id} {
+      allow read: if pMember();
+      allow create: if pIn(['quality']) && request.resource.data.status == 'issued';
+      allow update: if (pIn(['quality']) && resource.data.status == 'returned' && request.resource.data.status == 'issued')
+        || (pIn(['exec']) && resource.data.status == 'issued' && request.resource.data.status in ['approved', 'returned'] && request.resource.data.snap == resource.data.snap);
+      allow delete: if false;
+    }
   }
 }
