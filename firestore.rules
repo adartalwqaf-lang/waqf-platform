@@ -48,18 +48,20 @@ service cloud.firestore {
     }
 
     /* ===== منصة الخطة التشغيلية: مساحة مستقلة plan/main لا يدخلها إلا من أضيف بريده إليها ===== */
+    /* مديرا النظام في الخطة وحدها، ولا صلاحية للثاني في منصة الأوقاف */
+    function pOwner() { return signed() && em() in ['adartalwqaf@gmail.com', 'it.lq3318@gmail.com']; }
     function pAccPath() { return /databases/$(database)/documents/plan/main/access/$(em()); }
     function pAcc() { return get(pAccPath()).data; }
-    function pMember() { return owner() || (signed() && exists(pAccPath()) && pAcc().get('off', false) != true); }
-    function pRole() { return owner() ? 'admin' : pAcc().role; }
+    function pMember() { return pOwner() || (signed() && exists(pAccPath()) && pAcc().get('off', false) != true); }
+    function pRole() { return pOwner() ? 'admin' : pAcc().role; }
     function pIn(r) { return pMember() && pRole() in r; }
-    function pMe(d) { return !owner() && d.get('ownerId', '') == pAcc().personId; }
-    function pMine(d) { return !owner() && (pMe(d) || d.get('by', '') == pAcc().personId || d.get('deptId', '') in pAcc().get('depts', [])); }
+    function pMe(d) { return !pOwner() && d.get('ownerId', '') == pAcc().personId; }
+    function pMine(d) { return !pOwner() && (pMe(d) || d.get('by', '') == pAcc().personId || d.get('deptId', '') in pAcc().get('depts', [])); }
     function pKpi(d) { return get(/databases/$(database)/documents/plan/main/kpis/$(d.kpiId)).data; }
     function pKpiDept(d) { return get(/databases/$(database)/documents/plan/main/ops/$(pKpi(d).opId)).data.deptId; }
     /* الشاهد شرط: ملف أو رابط واحد على الأقل */
     function pEv(d) { return d.get('files', []).size() + d.get('links', []).size() > 0; }
-    function pTaskEv() { return owner() || request.resource.data.get('done', false) != true || resource.data.get('done', false) == true || pEv(request.resource.data); }
+    function pTaskEv() { return pOwner() || request.resource.data.get('done', false) != true || resource.data.get('done', false) == true || pEv(request.resource.data); }
     function pReadOk() {
       return (pIn(['admin']) && request.resource.data.status in ['draft', 'submitted'])
         || (pIn(['manager', 'quality']) && request.resource.data.status == 'submitted' && pKpiDept(request.resource.data) in pAcc().get('depts', []))
@@ -86,18 +88,18 @@ service cloud.firestore {
     }
     match /plan/main/tasks/{id} {
       allow read: if pMember();
-      allow create: if (owner() || request.resource.data.get('done', false) != true)
+      allow create: if (pOwner() || request.resource.data.get('done', false) != true)
         && (pIn(['admin', 'quality', 'exec']) || (pIn(['manager']) && pMine(request.resource.data)) || (pIn(['staff', 'advisor']) && pMe(request.resource.data)));
       allow update: if pTaskEv()
         && (pIn(['admin', 'quality', 'exec']) || (pIn(['manager']) && pMine(resource.data) && pMine(request.resource.data)) || (pIn(['staff', 'advisor']) && pMe(resource.data) && pMe(request.resource.data)));
-      allow delete: if pIn(['admin', 'quality']) || (pMember() && !owner() && resource.data.get('by', '') == pAcc().personId);
+      allow delete: if pIn(['admin', 'quality']) || (pMember() && !pOwner() && resource.data.get('by', '') == pAcc().personId);
     }
     /* القراءات: يرفعها مدير الإدارة، ثم تمر بمراحل الاعتماد التي يحددها مدير النظام (cfg/main.flow) بالترتيب.
        لا يتغير الرقم عند الاعتماد، ولا تُعدل القراءة بعد أول اعتماد إلا إذا أُعيدت للتصحيح */
     function pCfg() { return get(/databases/$(database)/documents/plan/main/cfg/main).data; }
     function pFlow() { return pCfg().get('flow', []); }
     function pCount() { return pFlow().size() > 0 ? pFlow().size() : 2; }
-    function pMyId() { return owner() ? pCfg().adminId : pAcc().personId; }
+    function pMyId() { return pOwner() ? pCfg().adminId : pAcc().personId; }
     function pAt() { return resource.data.get('stage', 0) < pCount() ? resource.data.get('stage', 0) : pCount() - 1; }
     function pTurn() {
       return pFlow().size() > 0 ? pMyId() in pFlow()[pAt()].who
@@ -116,8 +118,8 @@ service cloud.firestore {
     }
     match /plan/main/reads/{id} {
       allow read: if pMember();
-      allow create: if owner() || (pReadOk() && pEv(request.resource.data) && request.resource.data.get('stage', 0) == 0);
-      allow update: if pStep() || (pEditable() && pReadOk() && (owner() || pEv(request.resource.data)) && request.resource.data.get('stage', 0) == 0);
+      allow create: if pOwner() || (pReadOk() && pEv(request.resource.data) && request.resource.data.get('stage', 0) == 0);
+      allow update: if pStep() || (pEditable() && pReadOk() && (pOwner() || pEv(request.resource.data)) && request.resource.data.get('stage', 0) == 0);
       allow delete: if false;
     }
     /* التقارير الرسمية: يصدرها مدير الجودة، ويعتمدها المدير التنفيذي أو يعيدها دون تغيير أرقامها، ولا تتغير بعد الاعتماد */
