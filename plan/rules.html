@@ -61,6 +61,8 @@ service cloud.firestore {
     function pMember() { return pOwner() || (signed() &amp;&amp; exists(pAccPath()) &amp;&amp; pAcc().get(&#x27;off&#x27;, false) != true); }
     function pRole() { return pOwner() ? &#x27;admin&#x27; : pAcc().role; }
     function pIn(r) { return pMember() &amp;&amp; pRole() in r; }
+    /* عزل الإدارات: مدير الإدارة والموظف لا يقرؤون إلا مؤشرات إدارتهم وما أُسند إليهم بالاسم */
+    function pAll() { return pOwner() || pRole() in [&#x27;admin&#x27;, &#x27;exec&#x27;, &#x27;quality&#x27;, &#x27;advisor&#x27;, &#x27;viewer&#x27;] || pAcc().get(&#x27;all&#x27;, false) == true; }
     function pMe(d) { return !pOwner() &amp;&amp; d.get(&#x27;ownerId&#x27;, &#x27;&#x27;) == pAcc().personId; }
     function pMine(d) { return !pOwner() &amp;&amp; (pMe(d) || d.get(&#x27;by&#x27;, &#x27;&#x27;) == pAcc().personId || d.get(&#x27;deptId&#x27;, &#x27;&#x27;) in pAcc().get(&#x27;depts&#x27;, [])); }
     function pKpi(d) { return get(/databases/$(database)/documents/plan/main/kpis/$(d.kpiId)).data; }
@@ -70,8 +72,8 @@ service cloud.firestore {
     function pTaskEv() { return pOwner() || request.resource.data.get(&#x27;done&#x27;, false) != true || resource.data.get(&#x27;done&#x27;, false) == true || pEv(request.resource.data); }
     function pReadOk() {
       return (pIn([&#x27;admin&#x27;]) &amp;&amp; request.resource.data.status in [&#x27;draft&#x27;, &#x27;submitted&#x27;])
-        || (pIn([&#x27;manager&#x27;, &#x27;quality&#x27;]) &amp;&amp; request.resource.data.status == &#x27;submitted&#x27; &amp;&amp; pKpiDept(request.resource.data) in pAcc().get(&#x27;depts&#x27;, []))
-        || (pIn([&#x27;manager&#x27;, &#x27;quality&#x27;, &#x27;staff&#x27;]) &amp;&amp; request.resource.data.status == &#x27;draft&#x27; &amp;&amp; pKpi(request.resource.data).ownerId == pAcc().personId);
+        || (pIn([&#x27;manager&#x27;, &#x27;quality&#x27;, &#x27;exec&#x27;]) &amp;&amp; request.resource.data.status == &#x27;submitted&#x27; &amp;&amp; pKpiDept(request.resource.data) in pAcc().get(&#x27;depts&#x27;, []))
+        || (pIn([&#x27;manager&#x27;, &#x27;quality&#x27;, &#x27;exec&#x27;, &#x27;staff&#x27;]) &amp;&amp; request.resource.data.status == &#x27;draft&#x27; &amp;&amp; pKpi(request.resource.data).ownerId == pAcc().personId);
     }
     match /plan/main/access/{id} {
       allow read: if pMember() || (signed() &amp;&amp; id == em());
@@ -82,8 +84,8 @@ service cloud.firestore {
     match /plan/main/depts/{id} { allow read: if pMember(); allow write: if pIn([&#x27;admin&#x27;]); }
     match /plan/main/guide/{id} { allow read: if pMember(); allow write: if pIn([&#x27;admin&#x27;]); }
     match /plan/main/goals/{id} { allow read: if pMember(); allow write: if pIn([&#x27;admin&#x27;, &#x27;quality&#x27;]); }
-    match /plan/main/ops/{id} { allow read: if pMember(); allow write: if pIn([&#x27;admin&#x27;, &#x27;quality&#x27;]); }
-    match /plan/main/kpis/{id} { allow read: if pMember(); allow write: if pIn([&#x27;admin&#x27;, &#x27;quality&#x27;]); }
+    match /plan/main/ops/{id} { allow read: if pMember() &amp;&amp; (pAll() || resource.data.deptId in pAcc().get(&#x27;depts&#x27;, []) || id in pAcc().get(&#x27;ops&#x27;, [])); allow write: if pIn([&#x27;admin&#x27;, &#x27;quality&#x27;]); }
+    match /plan/main/kpis/{id} { allow read: if pMember() &amp;&amp; (pAll() || resource.data.deptId in pAcc().get(&#x27;depts&#x27;, []) || id in pAcc().get(&#x27;kpis&#x27;, [])); allow write: if pIn([&#x27;admin&#x27;, &#x27;quality&#x27;]); }
     match /plan/main/years/{id} { allow read: if pMember(); allow write: if pIn([&#x27;admin&#x27;, &#x27;exec&#x27;]); }
     match /plan/main/meets/{id} { allow read: if pMember(); allow write: if pIn([&#x27;admin&#x27;, &#x27;exec&#x27;, &#x27;quality&#x27;, &#x27;manager&#x27;]); }
     match /plan/main/inits/{id} {
@@ -122,15 +124,19 @@ service cloud.firestore {
     function pEditable() {
       return resource.data.status in [&#x27;draft&#x27;, &#x27;returned&#x27;] || (resource.data.status == &#x27;submitted&#x27; &amp;&amp; resource.data.get(&#x27;stage&#x27;, 0) == 0);
     }
+    /* رقم الإدارة المحفوظ في القراءة يطابق إدارة مؤشرها، فلا تنتقل قراءة إلى إدارة أخرى */
+    function pDeptOk() { return pOwner() || request.resource.data.get(&#x27;deptId&#x27;, &#x27;&#x27;) == pKpiDept(request.resource.data); }
     match /plan/main/reads/{id} {
-      allow read: if pMember();
-      allow create: if pOwner() || (pReadOk() &amp;&amp; pEv(request.resource.data) &amp;&amp; request.resource.data.get(&#x27;stage&#x27;, 0) == 0);
-      allow update: if pStep() || (pEditable() &amp;&amp; pReadOk() &amp;&amp; (pOwner() || pEv(request.resource.data)) &amp;&amp; request.resource.data.get(&#x27;stage&#x27;, 0) == 0);
+      allow read: if pMember() &amp;&amp; (pAll() || resource.data.deptId in pAcc().get(&#x27;depts&#x27;, []) || resource.data.kpiId in pAcc().get(&#x27;kpis&#x27;, []));
+      allow create: if pOwner() || (pReadOk() &amp;&amp; pDeptOk() &amp;&amp; pEv(request.resource.data) &amp;&amp; request.resource.data.get(&#x27;stage&#x27;, 0) == 0);
+      allow update: if (pOwner() &amp;&amp; request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;deptId&#x27;]))
+        || (pStep() &amp;&amp; pDeptOk())
+        || (pEditable() &amp;&amp; pReadOk() &amp;&amp; pDeptOk() &amp;&amp; (pOwner() || pEv(request.resource.data)) &amp;&amp; request.resource.data.get(&#x27;stage&#x27;, 0) == 0);
       allow delete: if false;
     }
     /* التقارير الرسمية: يصدرها مدير الجودة، ويعتمدها المدير التنفيذي أو يعيدها دون تغيير أرقامها، ولا تتغير بعد الاعتماد */
     match /plan/main/reports/{id} {
-      allow read: if pMember();
+      allow read: if pMember() &amp;&amp; pAll();
       allow create: if pIn([&#x27;quality&#x27;]) &amp;&amp; request.resource.data.status == &#x27;issued&#x27;;
       allow update: if (pIn([&#x27;quality&#x27;]) &amp;&amp; resource.data.status == &#x27;returned&#x27; &amp;&amp; request.resource.data.status == &#x27;issued&#x27;)
         || (pIn([&#x27;exec&#x27;]) &amp;&amp; resource.data.status == &#x27;issued&#x27; &amp;&amp; request.resource.data.status in [&#x27;approved&#x27;, &#x27;returned&#x27;] &amp;&amp; request.resource.data.snap == resource.data.snap);

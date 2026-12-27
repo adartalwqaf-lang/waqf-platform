@@ -55,6 +55,8 @@ service cloud.firestore {
     function pMember() { return pOwner() || (signed() && exists(pAccPath()) && pAcc().get('off', false) != true); }
     function pRole() { return pOwner() ? 'admin' : pAcc().role; }
     function pIn(r) { return pMember() && pRole() in r; }
+    /* عزل الإدارات: مدير الإدارة والموظف لا يقرؤون إلا مؤشرات إدارتهم وما أُسند إليهم بالاسم */
+    function pAll() { return pOwner() || pRole() in ['admin', 'exec', 'quality', 'advisor', 'viewer'] || pAcc().get('all', false) == true; }
     function pMe(d) { return !pOwner() && d.get('ownerId', '') == pAcc().personId; }
     function pMine(d) { return !pOwner() && (pMe(d) || d.get('by', '') == pAcc().personId || d.get('deptId', '') in pAcc().get('depts', [])); }
     function pKpi(d) { return get(/databases/$(database)/documents/plan/main/kpis/$(d.kpiId)).data; }
@@ -64,8 +66,8 @@ service cloud.firestore {
     function pTaskEv() { return pOwner() || request.resource.data.get('done', false) != true || resource.data.get('done', false) == true || pEv(request.resource.data); }
     function pReadOk() {
       return (pIn(['admin']) && request.resource.data.status in ['draft', 'submitted'])
-        || (pIn(['manager', 'quality']) && request.resource.data.status == 'submitted' && pKpiDept(request.resource.data) in pAcc().get('depts', []))
-        || (pIn(['manager', 'quality', 'staff']) && request.resource.data.status == 'draft' && pKpi(request.resource.data).ownerId == pAcc().personId);
+        || (pIn(['manager', 'quality', 'exec']) && request.resource.data.status == 'submitted' && pKpiDept(request.resource.data) in pAcc().get('depts', []))
+        || (pIn(['manager', 'quality', 'exec', 'staff']) && request.resource.data.status == 'draft' && pKpi(request.resource.data).ownerId == pAcc().personId);
     }
     match /plan/main/access/{id} {
       allow read: if pMember() || (signed() && id == em());
@@ -76,8 +78,8 @@ service cloud.firestore {
     match /plan/main/depts/{id} { allow read: if pMember(); allow write: if pIn(['admin']); }
     match /plan/main/guide/{id} { allow read: if pMember(); allow write: if pIn(['admin']); }
     match /plan/main/goals/{id} { allow read: if pMember(); allow write: if pIn(['admin', 'quality']); }
-    match /plan/main/ops/{id} { allow read: if pMember(); allow write: if pIn(['admin', 'quality']); }
-    match /plan/main/kpis/{id} { allow read: if pMember(); allow write: if pIn(['admin', 'quality']); }
+    match /plan/main/ops/{id} { allow read: if pMember() && (pAll() || resource.data.deptId in pAcc().get('depts', []) || id in pAcc().get('ops', [])); allow write: if pIn(['admin', 'quality']); }
+    match /plan/main/kpis/{id} { allow read: if pMember() && (pAll() || resource.data.deptId in pAcc().get('depts', []) || id in pAcc().get('kpis', [])); allow write: if pIn(['admin', 'quality']); }
     match /plan/main/years/{id} { allow read: if pMember(); allow write: if pIn(['admin', 'exec']); }
     match /plan/main/meets/{id} { allow read: if pMember(); allow write: if pIn(['admin', 'exec', 'quality', 'manager']); }
     match /plan/main/inits/{id} {
@@ -116,15 +118,19 @@ service cloud.firestore {
     function pEditable() {
       return resource.data.status in ['draft', 'returned'] || (resource.data.status == 'submitted' && resource.data.get('stage', 0) == 0);
     }
+    /* رقم الإدارة المحفوظ في القراءة يطابق إدارة مؤشرها، فلا تنتقل قراءة إلى إدارة أخرى */
+    function pDeptOk() { return pOwner() || request.resource.data.get('deptId', '') == pKpiDept(request.resource.data); }
     match /plan/main/reads/{id} {
-      allow read: if pMember();
-      allow create: if pOwner() || (pReadOk() && pEv(request.resource.data) && request.resource.data.get('stage', 0) == 0);
-      allow update: if pStep() || (pEditable() && pReadOk() && (pOwner() || pEv(request.resource.data)) && request.resource.data.get('stage', 0) == 0);
+      allow read: if pMember() && (pAll() || resource.data.deptId in pAcc().get('depts', []) || resource.data.kpiId in pAcc().get('kpis', []));
+      allow create: if pOwner() || (pReadOk() && pDeptOk() && pEv(request.resource.data) && request.resource.data.get('stage', 0) == 0);
+      allow update: if (pOwner() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deptId']))
+        || (pStep() && pDeptOk())
+        || (pEditable() && pReadOk() && pDeptOk() && (pOwner() || pEv(request.resource.data)) && request.resource.data.get('stage', 0) == 0);
       allow delete: if false;
     }
     /* التقارير الرسمية: يصدرها مدير الجودة، ويعتمدها المدير التنفيذي أو يعيدها دون تغيير أرقامها، ولا تتغير بعد الاعتماد */
     match /plan/main/reports/{id} {
-      allow read: if pMember();
+      allow read: if pMember() && pAll();
       allow create: if pIn(['quality']) && request.resource.data.status == 'issued';
       allow update: if (pIn(['quality']) && resource.data.status == 'returned' && request.resource.data.status == 'issued')
         || (pIn(['exec']) && resource.data.status == 'issued' && request.resource.data.status in ['approved', 'returned'] && request.resource.data.snap == resource.data.snap);
