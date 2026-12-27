@@ -1,7 +1,144 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>تحديث قواعد الحماية</title>
-<style>body{margin:0;background:#f3f6f6;color:#16302e;font:18px/1.7 "IBM Plex Sans Arabic",Tahoma,sans-serif}main{max-width:480px;margin:24px auto;padding:22px;background:#fff;border:1px solid #e0e8e7;border-radius:14px}h1{font-size:24px;margin:0 0 6px}p{margin:0 0 16px}button,a.b{display:block;width:100%;box-sizing:border-box;min-height:54px;margin:0 0 12px;font:inherit;font-weight:600;border-radius:12px;border:1px solid #0b6764;background:#0b6764;color:#fff;text-align:center;text-decoration:none;line-height:52px;padding:0;cursor:pointer}a.b{background:#fff;color:#0b6764}#m{color:#1d7a46;min-height:1.7em}</style></head>
+<style>body{margin:0;background:#f3f6f6;color:#16302e;font:18px/1.7 "IBM Plex Sans Arabic",Tahoma,sans-serif}main{max-width:480px;margin:24px auto;padding:22px;background:#fff;border:1px solid #e0e8e7;border-radius:14px}h1{font-size:24px;margin:0 0 6px}p{margin:0 0 16px}button,a.b{display:block;width:100%;box-sizing:border-box;min-height:54px;margin:0 0 12px;font:inherit;font-weight:600;border-radius:12px;border:1px solid #0b6764;background:#0b6764;color:#fff;text-align:center;text-decoration:none;line-height:52px;padding:0;cursor:pointer}a.b{background:#fff;color:#0b6764}#m{color:#1d7a46;min-height:1.7em}#t{width:100%;height:220px;margin-top:14px;padding:10px;border:1px solid #cfdcda;border-radius:10px;font:12px/1.5 monospace;direction:ltr;text-align:left;box-sizing:border-box;resize:vertical}</style></head>
 <body><main><h1>تحديث قواعد الحماية</h1><p>خطوة واحدة لمدير النظام، تفتح قاعدة البيانات لمنصة الخطة وتُبقي منصة الأوقاف كما هي.</p>
-<button id="c">1. نسخ القواعد</button><p id="m" role="status"></p><a class="b" href="https://console.firebase.google.com/project/waqf-laith/firestore/rules" target="_blank" rel="noopener">2. فتح صفحة القواعد</a></main>
-<script>const T=fetch('../firestore.rules?t='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.text()});T.catch(()=>{});let t='';T.then(x=>t=x).catch(()=>{});
-document.getElementById('c').onclick=async()=>{const m=document.getElementById('m');try{if(!t)t=await T;await navigator.clipboard.writeText(t);m.textContent='تم النسخ. انتقل إلى الزر الثاني.'}catch(e){m.textContent='تعذر النسخ. أعد فتح الصفحة وحاول مرة أخرى.'}}</script></body></html>
+<button id="c">1. نسخ القواعد</button><p id="m" role="status"></p><a class="b" href="https://console.firebase.google.com/project/waqf-laith/firestore/rules" target="_blank" rel="noopener">2. فتح صفحة القواعد</a>
+<textarea id="t" readonly spellcheck="false" aria-label="نص القواعد">
+rules_version = &#x27;2&#x27;;
+// قواعد حماية بيانات منصتي إدارة الأوقاف والخطة التشغيلية
+// لا يقرأ البيانات ولا يعدّلها إلا مدير النظام أو موظف أضافه مدير النظام ولم يُوقَف
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null &amp;&amp; request.auth.token.email_verified == true; }
+    function em() { return request.auth.token.email.lower(); }
+    function owner() { return signed() &amp;&amp; em() in [&#x27;adartalwqaf@gmail.com&#x27;]; }
+    function invPath() { return /databases/$(database)/documents/invites/$(em()); }
+    function rolPath() { return /databases/$(database)/documents/roles/$(request.auth.uid); }
+    function member() {
+      return signed() &amp;&amp; (
+        (exists(invPath()) &amp;&amp; get(invPath()).data.get(&#x27;off&#x27;, false) != true) ||
+        (exists(rolPath()) &amp;&amp; get(rolPath()).data.get(&#x27;off&#x27;, false) != true)
+      );
+    }
+    function staff() { return owner() || member(); }
+    function locked(c) { return c in [&#x27;invites&#x27;, &#x27;roles&#x27;, &#x27;access&#x27;, &#x27;members&#x27;, &#x27;profiles&#x27;, &#x27;backups&#x27;, &#x27;bkparts&#x27;]; }
+
+    match /{col}/{id} {
+      allow read, write: if staff() &amp;&amp; !locked(col);
+    }
+    match /invites/{id} {
+      allow read: if staff() || (signed() &amp;&amp; id == em());
+      allow write: if owner();
+    }
+    match /roles/{id} {
+      allow read: if staff() || (signed() &amp;&amp; id == request.auth.uid);
+      allow write: if owner();
+    }
+    match /access/{id} {
+      allow read: if staff();
+      allow write: if owner();
+    }
+    match /members/{id} {
+      allow read: if staff() || (signed() &amp;&amp; id == request.auth.uid);
+      allow write: if owner() || (signed() &amp;&amp; id == request.auth.uid);
+    }
+    match /profiles/{id} {
+      allow read: if staff() || (signed() &amp;&amp; id == request.auth.uid);
+      allow write: if signed() &amp;&amp; id == request.auth.uid;
+    }
+    match /backups/{id} {
+      allow read, write: if owner();
+    }
+    match /bkparts/{id} {
+      allow read, write: if owner();
+    }
+
+    /* ===== منصة الخطة التشغيلية: مساحة مستقلة plan/main لا يدخلها إلا من أضيف بريده إليها ===== */
+    /* مديرا النظام في الخطة وحدها، ولا صلاحية للثاني في منصة الأوقاف */
+    function pOwner() { return signed() &amp;&amp; em() in [&#x27;adartalwqaf@gmail.com&#x27;, &#x27;it.lq3318@gmail.com&#x27;]; }
+    function pAccPath() { return /databases/$(database)/documents/plan/main/access/$(em()); }
+    function pAcc() { return get(pAccPath()).data; }
+    function pMember() { return pOwner() || (signed() &amp;&amp; exists(pAccPath()) &amp;&amp; pAcc().get(&#x27;off&#x27;, false) != true); }
+    function pRole() { return pOwner() ? &#x27;admin&#x27; : pAcc().role; }
+    function pIn(r) { return pMember() &amp;&amp; pRole() in r; }
+    function pMe(d) { return !pOwner() &amp;&amp; d.get(&#x27;ownerId&#x27;, &#x27;&#x27;) == pAcc().personId; }
+    function pMine(d) { return !pOwner() &amp;&amp; (pMe(d) || d.get(&#x27;by&#x27;, &#x27;&#x27;) == pAcc().personId || d.get(&#x27;deptId&#x27;, &#x27;&#x27;) in pAcc().get(&#x27;depts&#x27;, [])); }
+    function pKpi(d) { return get(/databases/$(database)/documents/plan/main/kpis/$(d.kpiId)).data; }
+    function pKpiDept(d) { return get(/databases/$(database)/documents/plan/main/ops/$(pKpi(d).opId)).data.deptId; }
+    /* الشاهد شرط: ملف أو رابط واحد على الأقل */
+    function pEv(d) { return d.get(&#x27;files&#x27;, []).size() + d.get(&#x27;links&#x27;, []).size() &gt; 0; }
+    function pTaskEv() { return pOwner() || request.resource.data.get(&#x27;done&#x27;, false) != true || resource.data.get(&#x27;done&#x27;, false) == true || pEv(request.resource.data); }
+    function pReadOk() {
+      return (pIn([&#x27;admin&#x27;]) &amp;&amp; request.resource.data.status in [&#x27;draft&#x27;, &#x27;submitted&#x27;])
+        || (pIn([&#x27;manager&#x27;, &#x27;quality&#x27;]) &amp;&amp; request.resource.data.status == &#x27;submitted&#x27; &amp;&amp; pKpiDept(request.resource.data) in pAcc().get(&#x27;depts&#x27;, []))
+        || (pIn([&#x27;manager&#x27;, &#x27;quality&#x27;, &#x27;staff&#x27;]) &amp;&amp; request.resource.data.status == &#x27;draft&#x27; &amp;&amp; pKpi(request.resource.data).ownerId == pAcc().personId);
+    }
+    match /plan/main/access/{id} {
+      allow read: if pMember() || (signed() &amp;&amp; id == em());
+      allow write: if pIn([&#x27;admin&#x27;]);
+    }
+    match /plan/main/cfg/{id} { allow read: if pMember(); allow write: if pIn([&#x27;admin&#x27;]); }
+    match /plan/main/people/{id} { allow read: if pMember(); allow write: if pIn([&#x27;admin&#x27;]); }
+    match /plan/main/depts/{id} { allow read: if pMember(); allow write: if pIn([&#x27;admin&#x27;]); }
+    match /plan/main/guide/{id} { allow read: if pMember(); allow write: if pIn([&#x27;admin&#x27;]); }
+    match /plan/main/goals/{id} { allow read: if pMember(); allow write: if pIn([&#x27;admin&#x27;, &#x27;quality&#x27;]); }
+    match /plan/main/ops/{id} { allow read: if pMember(); allow write: if pIn([&#x27;admin&#x27;, &#x27;quality&#x27;]); }
+    match /plan/main/kpis/{id} { allow read: if pMember(); allow write: if pIn([&#x27;admin&#x27;, &#x27;quality&#x27;]); }
+    match /plan/main/years/{id} { allow read: if pMember(); allow write: if pIn([&#x27;admin&#x27;, &#x27;exec&#x27;]); }
+    match /plan/main/meets/{id} { allow read: if pMember(); allow write: if pIn([&#x27;admin&#x27;, &#x27;exec&#x27;, &#x27;quality&#x27;, &#x27;manager&#x27;]); }
+    match /plan/main/inits/{id} {
+      allow read: if pMember();
+      allow create: if pIn([&#x27;admin&#x27;, &#x27;quality&#x27;]) || (pIn([&#x27;manager&#x27;]) &amp;&amp; pMine(request.resource.data));
+      allow update: if pIn([&#x27;admin&#x27;, &#x27;quality&#x27;]) || (pIn([&#x27;manager&#x27;]) &amp;&amp; pMine(resource.data) &amp;&amp; pMine(request.resource.data));
+      allow delete: if pIn([&#x27;admin&#x27;, &#x27;quality&#x27;]);
+    }
+    match /plan/main/tasks/{id} {
+      allow read: if pMember();
+      allow create: if (pOwner() || request.resource.data.get(&#x27;done&#x27;, false) != true)
+        &amp;&amp; (pIn([&#x27;admin&#x27;, &#x27;quality&#x27;, &#x27;exec&#x27;]) || (pIn([&#x27;manager&#x27;]) &amp;&amp; pMine(request.resource.data)) || (pIn([&#x27;staff&#x27;, &#x27;advisor&#x27;]) &amp;&amp; pMe(request.resource.data)));
+      allow update: if pTaskEv()
+        &amp;&amp; (pIn([&#x27;admin&#x27;, &#x27;quality&#x27;, &#x27;exec&#x27;]) || (pIn([&#x27;manager&#x27;]) &amp;&amp; pMine(resource.data) &amp;&amp; pMine(request.resource.data)) || (pIn([&#x27;staff&#x27;, &#x27;advisor&#x27;]) &amp;&amp; pMe(resource.data) &amp;&amp; pMe(request.resource.data)));
+      allow delete: if pIn([&#x27;admin&#x27;, &#x27;quality&#x27;]) || (pMember() &amp;&amp; !pOwner() &amp;&amp; resource.data.get(&#x27;by&#x27;, &#x27;&#x27;) == pAcc().personId);
+    }
+    /* القراءات: يرفعها مدير الإدارة، ثم تمر بمراحل الاعتماد التي يحددها مدير النظام (cfg/main.flow) بالترتيب.
+       لا يتغير الرقم عند الاعتماد، ولا تُعدل القراءة بعد أول اعتماد إلا إذا أُعيدت للتصحيح */
+    function pCfg() { return get(/databases/$(database)/documents/plan/main/cfg/main).data; }
+    function pFlow() { return pCfg().get(&#x27;flow&#x27;, []); }
+    function pCount() { return pFlow().size() &gt; 0 ? pFlow().size() : 2; }
+    function pMyId() { return pOwner() ? pCfg().adminId : pAcc().personId; }
+    function pAt() { return resource.data.get(&#x27;stage&#x27;, 0) &lt; pCount() ? resource.data.get(&#x27;stage&#x27;, 0) : pCount() - 1; }
+    function pTurn() {
+      return pFlow().size() &gt; 0 ? pMyId() in pFlow()[pAt()].who
+        : ((pAt() == 0 &amp;&amp; pRole() == &#x27;quality&#x27;) || (pAt() == 1 &amp;&amp; pRole() == &#x27;advisor&#x27;));
+    }
+    function pStep() {
+      return pMember() &amp;&amp; resource.data.status == &#x27;submitted&#x27; &amp;&amp; pTurn()
+        &amp;&amp; request.resource.data.value == resource.data.value &amp;&amp; request.resource.data.kpiId == resource.data.kpiId
+        &amp;&amp; (request.resource.data.status == &#x27;returned&#x27; || pEv(request.resource.data))
+        &amp;&amp; (request.resource.data.status == &#x27;returned&#x27;
+          || (request.resource.data.status == &#x27;submitted&#x27; &amp;&amp; request.resource.data.stage == pAt() + 1 &amp;&amp; pAt() + 1 &lt; pCount())
+          || (request.resource.data.status == &#x27;approved&#x27; &amp;&amp; pAt() + 1 == pCount()));
+    }
+    function pEditable() {
+      return resource.data.status in [&#x27;draft&#x27;, &#x27;returned&#x27;] || (resource.data.status == &#x27;submitted&#x27; &amp;&amp; resource.data.get(&#x27;stage&#x27;, 0) == 0);
+    }
+    match /plan/main/reads/{id} {
+      allow read: if pMember();
+      allow create: if pOwner() || (pReadOk() &amp;&amp; pEv(request.resource.data) &amp;&amp; request.resource.data.get(&#x27;stage&#x27;, 0) == 0);
+      allow update: if pStep() || (pEditable() &amp;&amp; pReadOk() &amp;&amp; (pOwner() || pEv(request.resource.data)) &amp;&amp; request.resource.data.get(&#x27;stage&#x27;, 0) == 0);
+      allow delete: if false;
+    }
+    /* التقارير الرسمية: يصدرها مدير الجودة، ويعتمدها المدير التنفيذي أو يعيدها دون تغيير أرقامها، ولا تتغير بعد الاعتماد */
+    match /plan/main/reports/{id} {
+      allow read: if pMember();
+      allow create: if pIn([&#x27;quality&#x27;]) &amp;&amp; request.resource.data.status == &#x27;issued&#x27;;
+      allow update: if (pIn([&#x27;quality&#x27;]) &amp;&amp; resource.data.status == &#x27;returned&#x27; &amp;&amp; request.resource.data.status == &#x27;issued&#x27;)
+        || (pIn([&#x27;exec&#x27;]) &amp;&amp; resource.data.status == &#x27;issued&#x27; &amp;&amp; request.resource.data.status in [&#x27;approved&#x27;, &#x27;returned&#x27;] &amp;&amp; request.resource.data.snap == resource.data.snap);
+      allow delete: if false;
+    }
+  }
+}
+</textarea></main>
+<script>const t=document.getElementById('t'),m=document.getElementById('m'),ok=()=>m.textContent='تم النسخ. انتقل إلى الزر الثاني.';
+document.getElementById('c').onclick=()=>{const alt=()=>{t.focus();t.select();t.setSelectionRange(0,t.value.length);let d=false;try{d=document.execCommand('copy')}catch(e){}d?ok():m.textContent='النص محدد الآن في المربع بالأسفل. اضغط Ctrl و C معًا لنسخه، أو في الجوال اختر «نسخ».'};
+if(navigator.clipboard)navigator.clipboard.writeText(t.value).then(ok,alt);else alt()}</script></body></html>
