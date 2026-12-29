@@ -89,13 +89,14 @@ service cloud.firestore {
     match /plan/main/years/{id} { allow read: if pMember(); allow write: if pIn([&#x27;admin&#x27;, &#x27;exec&#x27;]); }
     match /plan/main/meets/{id} { allow read: if pMember(); allow write: if pIn([&#x27;admin&#x27;, &#x27;exec&#x27;, &#x27;quality&#x27;, &#x27;manager&#x27;]); }
     match /plan/main/inits/{id} {
-      allow read: if pMember();
+      allow read: if pMember() &amp;&amp; (pAll() || resource.data.ownerId == pAcc().personId || resource.data.deptId in pAcc().get(&#x27;depts&#x27;, []));
       allow create: if pIn([&#x27;admin&#x27;, &#x27;quality&#x27;]) || (pIn([&#x27;manager&#x27;]) &amp;&amp; pMine(request.resource.data));
       allow update: if pIn([&#x27;admin&#x27;, &#x27;quality&#x27;]) || (pIn([&#x27;manager&#x27;]) &amp;&amp; pMine(resource.data) &amp;&amp; pMine(request.resource.data));
       allow delete: if pIn([&#x27;admin&#x27;, &#x27;quality&#x27;]);
     }
     match /plan/main/tasks/{id} {
-      allow read: if pMember();
+      allow read: if pMember() &amp;&amp; (pAll() || resource.data.ownerId == pAcc().personId || resource.data.by == pAcc().personId
+        || resource.data.deptId in pAcc().get(&#x27;depts&#x27;, []) || resource.data.initId in pAcc().get(&#x27;inits&#x27;, []));
       allow create: if (pOwner() || request.resource.data.get(&#x27;done&#x27;, false) != true)
         &amp;&amp; (pIn([&#x27;admin&#x27;, &#x27;quality&#x27;, &#x27;exec&#x27;]) || (pIn([&#x27;manager&#x27;]) &amp;&amp; pMine(request.resource.data)) || (pIn([&#x27;staff&#x27;, &#x27;advisor&#x27;]) &amp;&amp; pMe(request.resource.data)));
       allow update: if pTaskEv()
