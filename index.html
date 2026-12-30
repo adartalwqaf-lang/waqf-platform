@@ -172,6 +172,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--pri);outline:2px soli
 .sch{display:grid;gap:6px;max-height:300px;overflow:auto}
 .sch .sr{display:grid;grid-template-columns:28px minmax(0,1fr) minmax(0,1fr) 36px;gap:6px;align-items:center}
 .sch .sr span{color:var(--mute);font-size:13px;text-align:center}
+.prebox label{display:block;margin-bottom:6px}.prerow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.prerow input{max-width:200px}.prer td{color:var(--mute)}
 .sch input{min-height:38px;padding:5px 9px;font-size:15px}
 .ro-f{min-height:44px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 @media(max-width:600px){.grid2{grid-template-columns:minmax(0,1fr)}#modal{padding:0}.mbox,.mbox.wide{border-radius:0;min-height:100%}}
@@ -292,8 +293,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--pri);outline:2px soli
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>window.WAQF_VER="095947feada2"</script>
-<script src="fb.js?v=095947feada2"></script>
+<script>window.WAQF_VER="616b5d56225c"</script>
+<script src="fb.js?v=616b5d56225c"></script>
 <script>
 {
 const FB=!!window.WAQF_FB;
@@ -425,6 +426,8 @@ const D=Object.fromEntries([...COLS,...EXTRA].map(c=>[c,[]]));
 /* نطاق الموظف: الأوقاف التي يعمل عليها (فارغ = كل الأوقاف) */
 const RAW={},SCOPED=['waqfs','units','tenants','contracts','payments','expenses','msgs','follows','maint','files','budgets','issued'];let SCOPE=null;
 const ALL=c=>(SCOPE&&RAW[c])||D[c];
+/* المسدد قبل التسجيل في المنصة: يُحفظ كدفعة خاصة بلا سند لكل عقد بدأ قبل استخدام المنصة */
+const PREM='مسدد قبل التسجيل في المنصة',preId=cid=>'pre_'+cid,RC=()=>D.payments.filter(p=>!p.pre);
 function myStaff(){const iv=D.invites.find(x=>x.uid&&x.uid===me)||(myEmail&&D.invites.find(x=>!x.uid&&x.email===myEmail)),rd=D.roles.find(x=>x.id===me);return iv||rd||null}
 function applyScope(){
   if(mode!=='db')return void(SCOPE=null);
@@ -539,7 +542,7 @@ function quality(){
   for(const w of D.waqfs)if(!String(w.deed||'').trim())add('w',`${w.name}: رقم الصك غير مسجل`,'pw',w.id);
   const rc=new Map();
   for(const p of D.payments){
-    if(!X.CS.has(p.contractId))add('e',`سند القبض ${p.receipt||''} بمبلغ ${money(p.amount)}: مرتبط بعقد محذوف`,'delP',p.id);
+    if(!X.CS.has(p.contractId))add('e',`${p.pre?PREM:'سند القبض '+(p.receipt||'')} بمبلغ ${money(p.amount)}: مرتبط بعقد محذوف`,'delP',p.id);
     const k=String(p.receipt||'').trim();if(k){if(rc.has(k))add('e',`رقم سند القبض ${k} مكرر`,'pc',p.contractId);else rc.set(k,1)}
   }
   return q.sort((a,b)=>a.lvl===b.lvl?0:a.lvl==='e'?-1:1);
@@ -610,7 +613,7 @@ VR.home=()=>{
     if(it.d.slice(0,4)===Y){mDue[+it.d.slice(5,7)-1]+=it.a;if(it.d<=T){dueTD+=it.a;paidTD+=it.p}}
     if(it.s!=='late'&&it.r>0&&dd(T,it.d)<=30){n30+=it.r;n30c++}
   }
-  let colY=0;for(const p of D.payments)if(isD(p.date)&&p.date.slice(0,4)===Y){const a=+p.amount||0;colY+=a;mCol[+p.date.slice(5,7)-1]+=a}
+  let colY=0;for(const p of RC())if(isD(p.date)&&p.date.slice(0,4)===Y){const a=+p.amount||0;colY+=a;mCol[+p.date.slice(5,7)-1]+=a}
   const expY=sum(D.expenses.filter(e=>isD(e.date)&&e.date.slice(0,4)===Y),'amount');
   const over=sum(X.late,'over'),oldest=Math.max(0,...X.late.map(x=>x.maxLate));
   const rate=dueTD?paidTD/dueTD:1;
@@ -741,7 +744,7 @@ VR.payments=()=>{
     return head+flt+`<div class="card" style="padding:6px 12px"><div class="tw"><table class="stack"><thead><tr><th>التاريخ</th><th>الوقف</th><th>البند</th><th>الوصف</th><th class="n">المبلغ</th></tr></thead><tbody>${list.map(e=>`<tr class="cl" data-a="editE" data-id="${esc(e.id)}"><td>${fd(e.date)}</td><td>${esc(X.W.get(e.waqfId)?.name||'—')}</td><td>${esc(e.category||'')}${e.rx?' '+chip('ثابت','y'):''}</td><td>${esc(e.desc||'')}${e.ref?`<small>فاتورة ${esc(e.ref)}</small>`:''}</td><td class="n">${money(e.amount)}</td></tr>`).join('')||`<tr><td colspan="5" class="empty">لا توجد مصروفات في هذه الفترة</td></tr>`}</tbody>${list.length?`<tfoot><tr><td colspan="4">الإجمالي (${list.length})</td><td class="n">${money(sum(list,'amount'))}</td></tr></tfoot>`:''}</table></div></div>`;
   }
   const q=F.pq.trim();
-  const list=D.payments.filter(p=>{const x=X.CS.get(p.contractId);return inR(p.date)&&(!F.pw||(x?.w?.id||p.waqfId)===F.pw)&&(!q||[p.receipt,x?.t?.name,x?.c.no,x?.u?.no].join(' ').includes(latin(q)))}).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(+b.receipt||0)-(+a.receipt||0));
+  const list=RC().filter(p=>{const x=X.CS.get(p.contractId);return inR(p.date)&&(!F.pw||(x?.w?.id||p.waqfId)===F.pw)&&(!q||[p.receipt,x?.t?.name,x?.c.no,x?.u?.no].join(' ').includes(latin(q)))}).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(+b.receipt||0)-(+a.receipt||0));
   return head+flt+`<div class="card" style="padding:6px 12px"><div class="tw"><table class="stack"><thead><tr><th>التاريخ</th><th>رقم السند</th><th>المستأجر</th><th>الوقف · الوحدة</th><th>طريقة الدفع</th><th class="n">المبلغ</th>${can('pay')||can('rep')?'<th>السند</th>':''}</tr></thead><tbody>${list.map(p=>{const x=X.CS.get(p.contractId);return`<tr class="cl" data-a="${x?'pc':'editP'}" data-id="${esc(x?p.contractId:p.id)}"><td>${fd(p.date)}</td><td><bdi>${esc(p.receipt||'—')}</bdi></td><td>${esc(x?.t?.name||'— عقد محذوف')}</td><td>${x?esc(unitLabel(x)):'—'}</td><td>${esc(p.method||'')}</td><td class="n">${money(p.amount)}</td>${can('pay')||can('rep')?`<td>${x?btn('rcpt','PDF',{id:p.id,cls:'sm',icon:'dl'}):''}</td>`:''}</tr>`}).join('')||`<tr><td colspan="7" class="empty">لا توجد سندات في هذه الفترة</td></tr>`}</tbody>${list.length?`<tfoot><tr><td colspan="5">الإجمالي (${list.length} سند)</td><td class="n">${money(sum(list,'amount'))}</td>${can('pay')||can('rep')?'<td></td>':''}</tr></tfoot>`:''}</table></div></div>`;
 };
 
@@ -776,7 +779,7 @@ function report0(){
     const rows=[],tot=[0,0,0,0,0,0,0];
     for(const a of [...X.WS.values()].sort(byAr(a=>a.w.name))){if(!wf(a.w.id))continue;
       let due=0,cov=0;for(const x of X.all)if(x.w?.id===a.w.id)for(const it of x.items)if(inR(it.d)){due+=it.a;cov+=it.p}
-      const cash=sum(D.payments.filter(p=>inR(p.date)&&(X.CS.get(p.contractId)?.w?.id||p.waqfId)===a.w.id),'amount');
+      const cash=sum(RC().filter(p=>inR(p.date)&&(X.CS.get(p.contractId)?.w?.id||p.waqfId)===a.w.id),'amount');
       const ex=sum(D.expenses.filter(e=>inR(e.date)&&e.waqfId===a.w.id),'amount');
       const r=[r2(due),r2(cov),r2(due-cov),cash,ex,r2(cash-ex),a.over];r.forEach((v,i)=>tot[i]+=v);
       rows.push([a.w.name,...r]);}
@@ -788,13 +791,13 @@ function report0(){
     return{name:'كشف الاستحقاقات',head:['تاريخ الاستحقاق','المستأجر','الوقف','الوحدة','العقد','المبلغ','المدفوع','المتبقي','الحالة'],rows,num:new Set([5,6,7]),date:new Set([0]),foot:['الإجمالي','','','','',sum(rows,r=>r[5]),sum(rows,r=>r[6]),sum(rows,r=>r[7]),'']};
   }
   if(F.rtab==='pay'){
-    const rows=D.payments.filter(p=>inR(p.date)).map(p=>{const x=X.CS.get(p.contractId);return{p,x}}).filter(o=>wf(o.x?.w?.id||o.p.waqfId)).sort((a,b)=>a.p.date<b.p.date?-1:1).map(({p,x})=>[p.date,p.receipt||'',x?.t?.name||'',x?.w?.name||'',x?.u?.no||'',x?.c.no||'',p.method||'',+p.amount||0,p.note||'']);
+    const rows=RC().filter(p=>inR(p.date)).map(p=>{const x=X.CS.get(p.contractId);return{p,x}}).filter(o=>wf(o.x?.w?.id||o.p.waqfId)).sort((a,b)=>a.p.date<b.p.date?-1:1).map(({p,x})=>[p.date,p.receipt||'',x?.t?.name||'',x?.w?.name||'',x?.u?.no||'',x?.c.no||'',p.method||'',+p.amount||0,p.note||'']);
     return{name:'سجل التحصيل',head:['التاريخ','رقم السند','المستأجر','الوقف','الوحدة','العقد','طريقة الدفع','المبلغ','ملاحظات'],rows,num:new Set([7]),date:new Set([0]),foot:['الإجمالي','','','','','','',sum(rows,r=>r[7]),'']};
   }
   if(F.rtab==='month'){
     const ym=/^\d{4}-\d{2}$/.test(F.rm||'')?F.rm:T.slice(0,7),m0=ym+'-01',m1=addD(addM(m0,1),-1),pm=addD(m0,-1),endM=m1<T?m1:T;
     const W=D.waqfs.filter(w=>wf(w.id)).sort(byAr(w=>w.name));
-    const rows=W.map(w=>{const xs=X.all.filter(x=>x.c.waqfId===w.id),due=r2(xs.flatMap(x=>x.items).filter(i=>i.d>=m0&&i.d<=m1).reduce((s,i)=>s+i.a,0)),col=r2(D.payments.filter(p=>p.date>=m0&&p.date<=m1&&(X.CS.get(p.contractId)?.c.waqfId||p.waqfId)===w.id).reduce((s,p)=>s+(+p.amount||0),0));
+    const rows=W.map(w=>{const xs=X.all.filter(x=>x.c.waqfId===w.id),due=r2(xs.flatMap(x=>x.items).filter(i=>i.d>=m0&&i.d<=m1).reduce((s,i)=>s+i.a,0)),col=r2(RC().filter(p=>p.date>=m0&&p.date<=m1&&(X.CS.get(p.contractId)?.c.waqfId||p.waqfId)===w.id).reduce((s,p)=>s+(+p.amount||0),0));
       const oe=r2(xs.reduce((s,x)=>s+overAt(x,endM),0)),op=r2(xs.reduce((s,x)=>s+overAt(x,pm),0)),ws=X.WS.get(w.id),ex=r2(D.expenses.filter(e=>e.waqfId===w.id&&e.date>=m0&&e.date<=m1).reduce((s,e)=>s+(+e.amount||0),0));
       return[w.name,due,col,due?Math.round(col/due*100)+'%':'—',oe,r2(oe-op),ws?`${ws.rented} من ${ws.units.length}`:'—',ex]});
     const tt=k=>r2(sum(rows,r=>r[k])),late=X.all.filter(x=>wf(x.w?.id)).map(x=>({x,o:overAt(x,endM)})).filter(o=>o.o>0).sort((a,b)=>b.o-a.o).slice(0,10);
@@ -807,7 +810,7 @@ function report0(){
   }
   if(F.rtab==='bud'){
     const y=/^\d{4}$/.test(F.ry||'')?F.ry:Y0,W=D.waqfs.filter(w=>wf(w.id)).sort(byAr(w=>w.name));
-    const rows=W.map(w=>{const b=D.budgets.find(x=>x.id===y+'_'+w.id),inc=r2(D.payments.filter(p=>String(p.date).startsWith(y)&&(X.CS.get(p.contractId)?.c.waqfId||p.waqfId)===w.id).reduce((s,p)=>s+(+p.amount||0),0)),ex=r2(D.expenses.filter(e=>e.waqfId===w.id&&String(e.date).startsWith(y)).reduce((s,e)=>s+(+e.amount||0),0));
+    const rows=W.map(w=>{const b=D.budgets.find(x=>x.id===y+'_'+w.id),inc=r2(RC().filter(p=>String(p.date).startsWith(y)&&(X.CS.get(p.contractId)?.c.waqfId||p.waqfId)===w.id).reduce((s,p)=>s+(+p.amount||0),0)),ex=r2(D.expenses.filter(e=>e.waqfId===w.id&&String(e.date).startsWith(y)).reduce((s,e)=>s+(+e.amount||0),0));
       const bi=b?+b.income||0:'',be=b?+b.expense||0:'';return[w.name,bi,inc,bi?Math.round(inc/bi*100)+'%':'—',be,ex,be?Math.round(ex/be*100)+'%':'—',bi!==''?r2(bi-(be||0)):'',r2(inc-ex)]});
     const tt=k=>r2(sum(rows,r=>+r[k]||0));
     return{name:'الميزانية التقديرية',title:'الميزانية التقديرية لعام '+y,year:y,head:['الوقف','الإيرادات المتوقعة','المحصّل فعليًا','نسبة التحقق','المصروفات المتوقعة','المصروفات الفعلية','نسبة الصرف','الصافي المتوقع','الصافي الفعلي'],rows,num:new Set([1,2,4,5,7,8]),foot:['الإجمالي',tt(1),tt(2),tt(1)?Math.round(tt(2)/tt(1)*100)+'%':'—',tt(4),tt(5),tt(4)?Math.round(tt(5)/tt(4)*100)+'%':'—',tt(7),tt(8)],note:D.budgets.some(b=>b.year===y)?'':'لم تُسجَّل ميزانية لهذا العام بعد — اضغط «تعديل الميزانية»'};
@@ -822,7 +825,7 @@ function report0(){
   }
   const x=X.CS.get(F.rc);
   if(!x)return{name:'كشف حساب',head:['البيان','التاريخ','مستحق (مدين)','مدفوع (دائن)','الرصيد'],rows:[],num:new Set([2,3,4]),date:new Set([1]),pick:1};
-  const ev=[];for(const it of x.items)if(it.d<=T)ev.push({d:it.d,t:tx('st.due'),dr:it.a,cr:0});for(const p of x.pays)ev.push({d:p.date,t:`${tx('st.rc')} ${p.receipt||'—'}${p.method?' — '+p.method:''}`,dr:0,cr:+p.amount||0});
+  const ev=[];for(const it of x.items)if(it.d<=T)ev.push({d:it.d,t:tx('st.due'),dr:it.a,cr:0});for(const p of x.pays)ev.push({d:p.date,t:p.pre?PREM:`${tx('st.rc')} ${p.receipt||'—'}${p.method?' — '+p.method:''}`,dr:0,cr:+p.amount||0});
   ev.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:b.dr-a.dr);let bal=0;
   const rows=ev.map(e=>{bal=r2(bal+e.dr-e.cr);return[e.t,e.d,e.dr||'',e.cr||'',bal]});
   return{name:`كشف حساب ${x.t?.name||''} عقد ${x.c.no||''}`,head:['البيان','التاريخ','مستحق (مدين)','مدفوع (دائن)','الرصيد'],rows,num:new Set([2,3,4]),date:new Set([1]),foot:['الإجمالي حتى اليوم','',sum(rows,r=>+r[2]||0),sum(rows,r=>+r[3]||0),bal],pick:1,note:'الدفعات القادمة غير مدرجة · الرصيد الموجب مبلغ مستحق على المستأجر'};
@@ -1221,7 +1224,7 @@ async function wfAct(id,a){
 /* ---------- document texts editor (owner) ---------- */
 const txOwn=()=>isOwn||mode==='local';
 const txModCount=()=>Object.keys(TXO()).filter(k=>k in TXDEF&&TXO()[k]!==TXDEF[k]).length;
-function txSample(){const ps=D.payments.filter(p=>X.CS.get(p.contractId)).sort((a,b)=>a.date<b.date?1:-1);const Q=ps.length&&rcptData(ps[0].id);if(Q)return Q;
+function txSample(){const ps=RC().filter(p=>X.CS.get(p.contractId)).sort((a,b)=>a.date<b.date?1:-1);const Q=ps.length&&rcptData(ps[0].id);if(Q)return Q;
   return{p:{receipt:'1001',date:T,method:METHODS[0],note:'',cAt:new Date().toISOString(),cBy:null},x:{t:{name:'اسم المستأجر',idNo:'1000000000',kind:'p'},u:{no:'شقة 1'},w:{name:'وقف نموذجي'},c:{no:'2026-001',ejar:'10000000000'}},amt:1250,after:2500,cov:[{d:T,a:1250,k:'full'}],extra:0,lateAt:0,credAt:0,remain:12500}}
 function txReport(g){const o=F.rtab;try{let R=liveR();if(R.pick&&!X.CS.get(F.rc)){F.rtab='sum';R=liveR()}
   if(g==='sg'){const id=myId(),d=addD(T,-1);R.sig=[{l:tx('sg.prep'),n:id.name||'—',t:id.title,d,s:'done'},{l:tx('sg.rev'),n:'اسم المراجع',t:'المسمى الوظيفي',d:T,s:'done'},{l:tx('sg.appr'),s:'wait',w:tx('sg.wappr')}];R.status='reviewed';R.ref=new Date().getFullYear()+'-001';R.stampOK=false}
@@ -1421,7 +1424,7 @@ const IMP={
     upd:(o,k)=>{const t=D.tenants.find(x=>tKeys(x).includes(k));if(!t||(!o.waqf&&!o.unit))return null;const lk=tLinkFrom(o);if(!lk.waqfId)return{msg:'موجود مسبقًا — '+(lk.warn||'')};
       const cur=tLink(t);if(cur.w===lk.waqfId&&cur.u.join()===lk.unitIds.join())return null;return{id:t.id,patch:{waqfId:lk.waqfId,unitIds:lk.unitIds},msg:`${lk.nos?`سيُربط بالوحدة ${lk.nos} في ${lk.wn}`:`سيُربط بـ«${lk.wn}»`}${lk.warn?' · '+lk.warn:''}`}},
     out:t=>{const p=tPlace(t),lk=tLink(t);return{...t,kind:t.kind==='o'?'منشأة':'فرد',waqf:lk.w?p.w:'',unit:lk.w?p.u:''}}},
-  contracts:{n:'العقود',d:'عقود الإيجار — رقم عقد منصة إيجار إلزامي، ويُولَّد جدول دفعات كل عقد تلقائيًا من مدته وإيجاره ودوريته.',cols:[Cl('no','رقم العقد',0,'text','يُعطى رقم تلقائي إن تُرك فارغًا — ولا يتكرر','2026-001'),Cl('ejar','رقم عقد منصة إيجار',1,'text','أرقام فقط — لا يُقبل عقد بدونه، وانسخه من منصة إيجار كما هو','10293847561'),Cl('tenant','اسم المستأجر',0,'text','اختره من القائمة — أو اكتب رقم الهوية فقط','سعد علي الغامدي'),Cl('tid','رقم هوية المستأجر',0,'text','يُملأ تلقائيًا عند اختيار الاسم، ويكفي وحده لتحديد المستأجر'),Cl('waqf','اسم الوقف',0,'text','يُؤخذ من بيانات المستأجر إن تُرك فارغًا','وقف عمارة الخير'),Cl('unit','رقم الوحدة',0,'text','مطابق لرقمها المسجّل. لعقد واحد يشمل عدة وحدات افصل بينها بفاصلة مثل: 1، 2، 3. ويُترك فارغًا إذا كان للوقف وحدة واحدة (مبنى مؤجر كاملًا)','شقة 1'),Cl('start','تاريخ البداية',1,'date','','01/03/2026'),Cl('end','تاريخ النهاية',1,'date','','28/02/2027'),Cl('rent','الإيجار السنوي',1,'num','بالريال','15000'),Cl('freq','دورية السداد',1,'enum:freq','شهري / ربع سنوي / نصف سنوي / سنوي / دفعة واحدة','شهري'),Cl('due','تاريخ أول استحقاق',0,'date','اتركه فارغًا إذا كان الاستحقاق يوم بداية العقد. وإن كتبته تُرتَّب الدفعات على يومه، مثل بداية 01/11/2026 واستحقاق 27/11/2026'),Cl('notes','ملاحظات',0,'text')],
+  contracts:{n:'العقود',d:'عقود الإيجار — رقم عقد منصة إيجار إلزامي، ويُولَّد جدول دفعات كل عقد تلقائيًا من مدته وإيجاره ودوريته.',cols:[Cl('no','رقم العقد',0,'text','يُعطى رقم تلقائي إن تُرك فارغًا — ولا يتكرر','2026-001'),Cl('ejar','رقم عقد منصة إيجار',1,'text','أرقام فقط — لا يُقبل عقد بدونه، وانسخه من منصة إيجار كما هو','10293847561'),Cl('tenant','اسم المستأجر',0,'text','اختره من القائمة — أو اكتب رقم الهوية فقط','سعد علي الغامدي'),Cl('tid','رقم هوية المستأجر',0,'text','يُملأ تلقائيًا عند اختيار الاسم، ويكفي وحده لتحديد المستأجر'),Cl('waqf','اسم الوقف',0,'text','يُؤخذ من بيانات المستأجر إن تُرك فارغًا','وقف عمارة الخير'),Cl('unit','رقم الوحدة',0,'text','مطابق لرقمها المسجّل. لعقد واحد يشمل عدة وحدات افصل بينها بفاصلة مثل: 1، 2، 3. ويُترك فارغًا إذا كان للوقف وحدة واحدة (مبنى مؤجر كاملًا)','شقة 1'),Cl('start','تاريخ البداية',1,'date','','01/03/2026'),Cl('end','تاريخ النهاية',1,'date','','28/02/2027'),Cl('rent','الإيجار السنوي',1,'num','بالريال','15000'),Cl('freq','دورية السداد',1,'enum:freq','شهري / ربع سنوي / نصف سنوي / سنوي / دفعة واحدة','شهري'),Cl('due','تاريخ أول استحقاق',0,'date','اتركه فارغًا إذا كان الاستحقاق يوم بداية العقد. وإن كتبته تُرتَّب الدفعات على يومه، مثل بداية 01/11/2026 واستحقاق 27/11/2026'),Cl('pre',PREM,0,'num','لعقد بدأ قبل استخدام المنصة: ما سدّده المستأجر منه قبل تسجيله، فلا تظهر دفعاته الأولى متأخرة ولا يصدر لها سند قبض. اتركه فارغًا للعقود الجديدة'),Cl('notes','ملاحظات',0,'text')],
     keys:()=>D.contracts.flatMap(c=>[nk(c.no),'e:'+ejN(c.ejar)+'|'+c.start]),key:o=>o.no?nk(o.no):'e:'+ejN(o.ejar)+'|'+o.start,label:o=>`عقد ${o.no||'(رقم تلقائي)'} — ${o.tenant||o.tid||''}`,
     build:(o,ctx)=>{if(!o.tenant&&!o.tid)return{err:'اكتب اسم المستأجر أو رقم هويته'};const t=findTenant(o.tenant,o.tid);if(t.err)return t;const lk=tLink(t.t),fromT=!o.waqf&&!!lk.w;
       const w=o.waqf?findWaqf(o.waqf):lk.w?D.waqfs.find(x=>x.id===lk.w):null;if(!w)return{err:o.waqf?`الوقف «${o.waqf}» غير موجود`:'اكتب اسم الوقف — لا يوجد وقف مرتبط بهذا المستأجر'};
@@ -1433,8 +1436,9 @@ const IMP={
       for(const x of L){const ov=D.contracts.find(c=>cU(c).includes(x.id)&&c.start<=o.end&&o.start<=(c.term||c.end))||ctx.rng.find(r=>r.u===x.id&&r.s<=o.end&&o.start<=r.e);
       if(ov)return{err:`الوحدة ${x.no} مؤجرة بالعقد ${ov.no} في الفترة نفسها`}}for(const x of L)ctx.rng.push({u:x.id,s:o.start,e:o.end,no:o.no||'(تلقائي)'});ctx.ej[en]={t:t.t.id,no:o.no||'(تلقائي)'};
       const uw=[nw,fromT?`الوقف من بيانات المستأجر (${w.name})`:'',L.length>1?`عقد واحد يشمل ${cnt(L.length,['وحدة','وحدتين','وحدات','وحدة'])}: ${L.map(x=>x.no).join('، ')}`:!names.length?(uf?`الوحدة ${u.no} ${uf}`:`سُجّل على الوحدة الوحيدة في الوقف (${u.no})`):''].filter(Boolean).join(' · ');
-      return{data:{no,ejar:en,tenantId:t.t.id,unitId:u.id,unitIds:L.length>1?L.map(x=>x.id):[],waqfId:w.id,start:o.start,end:o.end,rent:o.rent,freq:o.freq,due:o.due&&o.due!==o.start?o.due:'',notes:o.notes,schedule:genSchedule(o),ejV:''},warn:[uw,o.due&&o.due!==o.start?`أول استحقاق ${dmy(o.due)}`:'','يحتاج تحققًا من منصة إيجار بعد الاستيراد'].filter(Boolean).join(' · ')}},
-    out:c=>{const t=D.tenants.find(x=>x.id===c.tenantId),u=D.units.find(x=>x.id===c.unitId);return{...c,tenant:t?.name||'',tid:t?.idNo||'',waqf:wName(c.waqfId),unit:cU(c).map(i=>D.units.find(x=>x.id===i)?.no).filter(Boolean).join('، ')||u?.no||'',start:dmy(c.start),end:dmy(c.end),due:isD(c.due)?dmy(c.due):'',freq:FREQ[c.freq]?.[0]||''}}},
+      const sc=genSchedule(o),tot=r2(sc.reduce((a,i)=>a+(+i.a||0),0)),pa=r2(+o.pre||0);if(pa<0)return{err:`«${PREM}» غير صحيح`};if(pa>tot+0.009)return{err:`«${PREM}» (${money(pa)}) أكبر من قيمة العقد (${money(tot)})`};const pOk=pa>0&&can('pay');
+      return{data:{no,ejar:en,tenantId:t.t.id,unitId:u.id,unitIds:L.length>1?L.map(x=>x.id):[],waqfId:w.id,start:o.start,end:o.end,rent:o.rent,freq:o.freq,due:o.due&&o.due!==o.start?o.due:'',notes:o.notes,schedule:sc,ejV:'',...(pOk?{_pre:pa}:{})},warn:[uw,o.due&&o.due!==o.start?`أول استحقاق ${dmy(o.due)}`:'',pOk?`${PREM}: ${money(pa)}`:pa>0?`لن يُسجَّل «${PREM}» — يحتاج صلاحية تسجيل الدفعات`:'','يحتاج تحققًا من منصة إيجار بعد الاستيراد'].filter(Boolean).join(' · ')}},
+    out:c=>{const t=D.tenants.find(x=>x.id===c.tenantId),u=D.units.find(x=>x.id===c.unitId);return{...c,tenant:t?.name||'',tid:t?.idNo||'',waqf:wName(c.waqfId),unit:cU(c).map(i=>D.units.find(x=>x.id===i)?.no).filter(Boolean).join('، ')||u?.no||'',start:dmy(c.start),end:dmy(c.end),due:isD(c.due)?dmy(c.due):'',freq:FREQ[c.freq]?.[0]||'',pre:D.payments.find(p=>p.id===preId(c.id))?.amount||''}}},
   payments:{n:'الدفعات المستلمة',d:'سندات القبض السابقة — ضرورية لاحتساب المتأخرات بدقة.',cols:[Cl('contract','رقم العقد',1,'text','اختره من القائمة — رقم العقد في المنصة أو رقم عقد إيجار','2026-001'),Cl('date','تاريخ الاستلام',1,'date','','03/03/2026'),Cl('amount','المبلغ',1,'num','بالريال','1250'),Cl('method','طريقة الدفع',0,'list:METHODS'),Cl('receipt','رقم سند القبض',0,'text','يُعطى رقم تلقائي إن تُرك فارغًا','1001'),Cl('note','ملاحظات',0,'text')],
     keys:()=>D.payments.flatMap(p=>{const c=D.contracts.find(x=>x.id===p.contractId);return[p.receipt?'r:'+latin(p.receipt).trim():null,'p:'+nk(c?.no)+'|'+p.date+'|'+r2(p.amount)].filter(Boolean)}),
     key:o=>o.receipt?'r:'+latin(o.receipt).trim():'p:'+nk(o.contract)+'|'+o.date+'|'+r2(o.amount),label:o=>`عقد ${o.contract} — ${money(o.amount||0)} ر.س`,
@@ -1507,7 +1511,7 @@ function previewImport(ent,fname,out,skip=0){
 }
 async function runImport(ent,fname,rows){
   const b=$('#impgo');b.disabled=true;const bid='i'+Date.now().toString(36);let n=0;
-  try{for(const r of rows){if(r.patch)await put(ent,r.id,r.patch,{imp:1});else await put(ent,null,{...r.data,imp:bid},{imp:1});n++;if(n%5===0||n===rows.length)b.textContent=`جارٍ الحفظ ${n} / ${rows.length}`}
+  try{for(const r of rows){if(r.patch)await put(ent,r.id,r.patch,{imp:1});else{const{_pre,...dt}=r.data;const nid=await put(ent,null,{...dt,imp:bid},{imp:1});if(_pre>0)await put('payments',preId(nid),{contractId:nid,date:dt.start,amount:_pre,method:PREM,receipt:'',note:'',pre:true,imp:bid},{imp:1})}n++;if(n%5===0||n===rows.length)b.textContent=`جارٍ الحفظ ${n} / ${rows.length}`}
     await put('imports',bid,{ent,n,file:String(fname).slice(0,120),at:new Date().toISOString()});closeModal();toast(`تم الاستيراد بنجاح: ${cnt(n,['سجل واحد','سجلان','سجلات','سجلًا'])} (${IMP[ent].n})`)}
   catch(e){if(n)await put('imports',bid,{ent,n,file:String(fname).slice(0,120),at:new Date().toISOString(),partial:true}).catch(()=>{});closeModal();toast(`توقف الاستيراد بعد ${n} سجل: ${errMsg(e)}`)}
 }
@@ -1632,7 +1636,7 @@ PR.c=id=>{
   </dl>${upd(c)}</section>
   ${x.over>0?fuSec(x):''}
   <section class="card"><div class="ch"><h2>جدول الدفعات</h2><span class="hint">${cnt(x.items.length,DF)}${c.term?' · استُبعدت الدفعات بعد تاريخ الفسخ':''}</span></div><div class="tw"><table class="stack"><thead><tr><th>#</th><th>الاستحقاق</th><th class="n">المبلغ</th><th class="n">المدفوع</th><th class="n">المتبقي</th><th>الحالة</th></tr></thead><tbody>${x.items.map((it,i)=>`<tr><td>${i+1}</td><td>${fdh(it.d)}</td><td class="n">${money(it.a)}</td><td class="n">${money(it.p)}</td><td class="n">${money(it.r)}</td><td>${iChip(it)}</td></tr>`).join('')||`<tr><td colspan="6" class="empty" data-l="">لا يوجد جدول دفعات</td></tr>`}</tbody></table></div><p class="meta">تُوزَّع المبالغ المدفوعة على الدفعات من الأقدم إلى الأحدث.</p></section>
-  <section class="card"><div class="ch"><h2>سندات القبض</h2>${btn('pay','تسجيل دفعة',{id,cls:'sm',icon:'plus',w:'wp'})}</div><div class="tw"><table class="stack"><thead><tr><th>التاريخ</th><th>رقم السند</th><th>الطريقة</th><th class="n">المبلغ</th><th></th></tr></thead><tbody>${x.pays.slice().reverse().map(p=>`<tr><td>${fd(p.date)}</td><td><bdi>${esc(p.receipt||'—')}</bdi>${p.note?`<small>${esc(p.note)}</small>`:''}</td><td>${esc(p.method||'')}</td><td class="n">${money(p.amount)}</td><td><span class="acts">${can('pay')||can('rep')?btn('rcpt','سند PDF',{id:p.id,cls:'sm',icon:'dl'}):''}${btn('waR','إيصال واتساب',{id:p.id,cls:'sm wa',w:'wm'})}${btn('editP','تعديل',{id:p.id,cls:'sm',w:'wp'})}${btn('delP','حذف',{id:p.id,cls:'sm dng wd'})}</span></td></tr>`).join('')||`<tr><td colspan="5" class="empty" data-l="">لم تُسجَّل دفعات</td></tr>`}</tbody></table></div></section>
+  <section class="card"><div class="ch"><h2>سندات القبض</h2>${btn('pay','تسجيل دفعة',{id,cls:'sm',icon:'plus',w:'wp'})}</div><div class="tw"><table class="stack"><thead><tr><th>التاريخ</th><th>رقم السند</th><th>الطريقة</th><th class="n">المبلغ</th><th></th></tr></thead><tbody>${x.pays.slice().reverse().map(p=>p.pre?`<tr class="prer"><td>قبل المنصة</td><td>—</td><td>${PREM}</td><td class="n">${money(p.amount)}</td><td><span class="acts">${btn('editC','تعديل',{id:x.c.id,cls:'sm',w:1})}</span></td></tr>`:`<tr><td>${fd(p.date)}</td><td><bdi>${esc(p.receipt||'—')}</bdi>${p.note?`<small>${esc(p.note)}</small>`:''}</td><td>${esc(p.method||'')}</td><td class="n">${money(p.amount)}</td><td><span class="acts">${can('pay')||can('rep')?btn('rcpt','سند PDF',{id:p.id,cls:'sm',icon:'dl'}):''}${btn('waR','إيصال واتساب',{id:p.id,cls:'sm wa',w:'wm'})}${btn('editP','تعديل',{id:p.id,cls:'sm',w:'wp'})}${btn('delP','حذف',{id:p.id,cls:'sm dng wd'})}</span></td></tr>`).join('')||`<tr><td colspan="5" class="empty" data-l="">لم تُسجَّل دفعات</td></tr>`}</tbody></table></div></section>
   ${x.over>0?'':fuSec(x)}${attSec('c',id)}
   <section class="card"><h2 style="margin-bottom:8px">الرسائل المرسلة</h2>${x.msgs.length?x.msgs.slice(0,20).map(m=>`<div class="rw"><div class="m"><b>${esc(TPLN[m.kind]||m.kind||'')}</b><small>${m.by?'بواسطة '+esc(who(m.by)):''}</small></div><div class="am">${fd(isoDay(m.at))}</div><div></div></div>`).join(''):'<p class="muted">لم تُسجَّل رسائل لهذا العقد.</p>'}</section>
   </div>`;
@@ -1858,12 +1862,19 @@ function contractForm(id,preset={}){
     if(ov)return`الوحدة ${D.units.find(u=>u.id===ui)?.no||''} مؤجرة بالعقد ${ov.no} في الفترة نفسها (${dmy(ov.start)} – ${dmy(ov.term||ov.end)})`}
     const s=sch.filter(i=>isD(i.d)&&i.a>0).sort((a,b)=>a.d<b.d?-1:1);if(!s.length)return'جدول الدفعات فارغ — اضغط «إعادة توليد الجدول»';
     if(sch.some(i=>!isD(i.d)||!(i.a>0)))return'في جدول الدفعات تاريخ أو مبلغ غير صحيح';
-    const nid=await put('contracts',id,{...val,rent:r,schedule:s.map(i=>({d:i.d,a:r2(i.a)}))});await syncTenantLink({...(c||{}),...val,id:nid});toast(reset?'تم الحفظ — أُعيد العقد إلى «لم يُتحقق في إيجار» لأن بياناته الأساسية تغيّرت':id?'تم حفظ العقد':'تم إنشاء العقد — تحقق منه في منصة إيجار');openP('c',nid)},
-    {wide:1,extra:`<div class="box"><div class="ch"><b>جدول الدفعات</b><span class="muted" id="schsum"></span><span class="acts"><button type="button" class="btn sm" id="regen">${ic('renew')}<span>إعادة توليد الجدول</span></button><button type="button" class="btn sm" id="addrow">${ic('plus')}<span>دفعة</span></button></span></div><div class="sch" id="schrows"></div><small class="muted">يُولَّد الجدول تلقائيًا من المدة والإيجار والدورية، ويمكن تعديل أي تاريخ أو مبلغ يدويًا.</small></div>`});
+    const pIn=fm.querySelector('#f_pre'),pa=r2(+latin(String(pIn?.value||'')).replace(/[,٬\s]/g,'')||0),old0=id?D.payments.find(p=>p.id===preId(id)):null,tot=r2(s.reduce((a,i)=>a+(+i.a||0),0));
+    if(pIn&&String(pIn.value).trim()&&!(pa>=0))return'المبلغ المسدد قبل التسجيل في المنصة غير صحيح';if(pa>tot+0.009)return`المبلغ المسدد قبل التسجيل في المنصة (${money(pa)}) أكبر من قيمة العقد (${money(tot)})`;
+    const preCh=pa!==r2(+old0?.amount||0)||(old0&&old0.date!==val.start);if(preCh&&!can('pay'))return'تسجيل المبلغ المسدد قبل التسجيل في المنصة يحتاج صلاحية تسجيل الدفعات';
+    const nid=await put('contracts',id,{...val,rent:r,schedule:s.map(i=>({d:i.d,a:r2(i.a)}))});await syncTenantLink({...(c||{}),...val,id:nid});
+    if(preCh){if(pa>0)await put('payments',preId(nid),{contractId:nid,date:val.start,amount:pa,method:PREM,receipt:'',note:'',pre:true});else if(old0)await del('payments',old0.id)}toast(reset?'تم الحفظ — أُعيد العقد إلى «لم يُتحقق في إيجار» لأن بياناته الأساسية تغيّرت':id?'تم حفظ العقد':'تم إنشاء العقد — تحقق منه في منصة إيجار');openP('c',nid)},
+    {wide:1,extra:`<div class="box"><div class="ch"><b>جدول الدفعات</b><span class="muted" id="schsum"></span><span class="acts"><button type="button" class="btn sm" id="regen">${ic('renew')}<span>إعادة توليد الجدول</span></button><button type="button" class="btn sm" id="addrow">${ic('plus')}<span>دفعة</span></button></span></div><div class="sch" id="schrows"></div><small class="muted">يُولَّد الجدول تلقائيًا من المدة والإيجار والدورية، ويمكن تعديل أي تاريخ أو مبلغ يدويًا.</small></div>
+    <div class="box prebox"><label for="f_pre"><b>${PREM}</b> <span class="muted">(اختياري)</span></label><div class="prerow"><input id="f_pre" type="text" inputmode="decimal" dir="ltr" placeholder="0" value="${esc(id?(D.payments.find(p=>p.id===preId(id))?.amount??''):'')}"><button type="button" class="btn sm" id="prefill"></button></div><small class="muted">لعقد بدأ قبل استخدام المنصة: اكتب ما سدّده المستأجر منه قبل تسجيله، فتُحسب دفعاته الأولى مسددة ولا تظهر متأخرة، ولا يصدر لها سند قبض. ثم سجّل ما يُدفع بعد ذلك من «تسجيل دفعة».</small></div>`});
   let sch=c?.schedule?.map(i=>({...i}))||[];
   const g=()=>readForm(fm);
+  const y0=[T,...['contracts','payments'].flatMap(k=>ALL(k).map(x=>String(x.cAt||'').slice(0,10))).filter(isD)].sort()[0].slice(0,4)+'-01-01',preB=fm.querySelector('#prefill'),preUp=()=>{if(!preB)return;const v=r2(sch.filter(i=>isD(i.d)&&i.d<y0).reduce((a,i)=>a+(+i.a||0),0));preB.hidden=!(v>0);preB.innerHTML=`<span>أدخل دفعات ما قبل ${dmy(y0)}: ${money(v)} ر.س</span>`;preB.dataset.v=v};
+  preB?.addEventListener('click',()=>{fm.querySelector('#f_pre').value=preB.dataset.v||''});
   const draw=()=>{$('#schrows').innerHTML=sch.map((i,n)=>`<div class="sr"><span>${n+1}</span><input type="date" value="${esc(i.d)}" data-i="${n}" data-p="d" aria-label="تاريخ الدفعة ${n+1}"><input type="text" inputmode="decimal" dir="ltr" value="${esc(i.a)}" data-i="${n}" data-p="a" aria-label="مبلغ الدفعة ${n+1}"><button type="button" class="ib" data-rm="${n}" aria-label="حذف الدفعة">${ic('x')}</button></div>`).join('')||'<p class="muted">أدخل التواريخ والإيجار لتوليد الجدول.</p>';ssum()};
-  const ssum=()=>{const v=g();$('#schsum').textContent=`${cnt(sch.length,DF)} · الإجمالي ${money(sum(sch,'a'))} ر.س`+(v.rent>0&&isD(v.start)&&isD(v.end)?` · المتوقع ${money(r2(v.rent*monthsSpan(v.start,v.end)/12))}`:'')};
+  const ssum=()=>{preUp();const v=g();$('#schsum').textContent=`${cnt(sch.length,DF)} · الإجمالي ${money(sum(sch,'a'))} ر.س`+(v.rent>0&&isD(v.start)&&isD(v.end)?` · المتوقع ${money(r2(v.rent*monthsSpan(v.start,v.end)/12))}`:'')};
   const regen=()=>{const v=g();sch=genSchedule({start:v.start,end:v.end,rent:+v.rent,freq:v.freq,due:v.dueOn?v.due:''});draw()};
   const dueBox=fm.elements.due.closest('.fl'),dueShow=()=>{dueBox.hidden=!fm.elements.dueOn.checked};dueShow();let st0=v.start||'';
   fm.elements.dueOn.addEventListener('change',()=>{dueShow();if(fm.elements.dueOn.checked&&!isD(fm.elements.due.value)&&isD(fm.elements.start.value))fm.elements.due.value=fm.elements.start.value;if(fm.elements.dueOn.checked)fm.elements.due.focus();regen()});
@@ -1886,8 +1897,8 @@ function termForm(id){const c=D.contracts.find(x=>x.id===id);if(!c)return;
     await put('contracts',id,v);toast('تم فسخ العقد وتحديث المستحقات')},{save:'تأكيد الفسخ',extra:'<p class="note">تُستبعد الدفعات المستحقة بعد هذا التاريخ، وتبقى المتأخرات السابقة قائمة على المستأجر.</p>'})}
 async function unterm(id){if(await ask('إلغاء فسخ العقد وإعادة جميع دفعاته؟','إلغاء الفسخ',false))run(()=>put('contracts',id,{term:'',termReason:''}),'أُلغي الفسخ')}
 async function delContract(id){
-  if(D.payments.some(p=>p.contractId===id))return toast('لا يمكن حذف عقد عليه سندات قبض؛ احذف السندات أولًا أو افسخ العقد.');
-  if(await ask('حذف هذا العقد وجدول دفعاته نهائيًا؟','حذف'))run(async()=>{await del('contracts',id);for(const m of D.msgs.filter(m=>m.contractId===id))await del('msgs',m.id);closePanel()},'تم حذف العقد');
+  if(D.payments.some(p=>p.contractId===id&&!p.pre))return toast('لا يمكن حذف عقد عليه سندات قبض؛ احذف السندات أولًا أو افسخ العقد.');
+  if(await ask('حذف هذا العقد وجدول دفعاته نهائيًا؟','حذف'))run(async()=>{for(const p of D.payments.filter(p=>p.contractId===id&&p.pre))await del('payments',p.id);await del('contracts',id);for(const m of D.msgs.filter(m=>m.contractId===id))await del('msgs',m.id);closePanel()},'تم حذف العقد');
 }
 function nextReceipt(){let m=1000;for(const p of ALL('payments')){const n=parseInt(latin(p.receipt),10);if(n>m&&n<1e9)m=n}return String(m+1)}
 function payForm(cid,pid){
